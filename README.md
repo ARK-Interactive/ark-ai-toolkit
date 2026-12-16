@@ -2,7 +2,7 @@
 
 让 Codex 和 Claude Code 在现有 iOS 或 Android App 中找到 AR 阅读的接入位置，核对 SDK 和 Player 依赖，排查书包下载、退出与换号问题。两个插件入口共用同一份 [Skill](plugins/ark-ai-toolkit/skills/ark-ar-integration/SKILL.md)、离线诊断脚本与示例。
 
-[ARK Developer](https://ark-developers.ark-interact-8171.chatgpt.site/) · [项目领取](https://ark-developers.ark-interact-8171.chatgpt.site/docs/downloads/) · [离线安装包](https://github.com/ARK-Interactive/ark-plugins/releases/latest)
+[ARK Developer](https://ark-developers.ark-interact-8171.chatgpt.site/) · [项目领取](https://ark-developers.ark-interact-8171.chatgpt.site/docs/downloads/) · [离线安装包](https://github.com/ARK-Interactive/ark-ai-toolkit/releases/latest)
 
 ## 安装
 
@@ -11,7 +11,7 @@
 ### Codex
 
 ```sh
-codex plugin marketplace add https://github.com/ARK-Interactive/ark-plugins.git
+codex plugin marketplace add https://github.com/ARK-Interactive/ark-ai-toolkit.git
 codex plugin add ark-ai-toolkit@ark-interactive
 codex plugin list --marketplace ark-interactive --json
 ```
@@ -25,7 +25,7 @@ $ark-ai-toolkit:ark-ar-integration 只读检查当前 App 的登录、书权和�
 ### Claude Code
 
 ```sh
-claude plugin marketplace add https://github.com/ARK-Interactive/ark-plugins.git
+claude plugin marketplace add https://github.com/ARK-Interactive/ark-ai-toolkit.git
 claude plugin install ark-ai-toolkit@ark-interactive
 claude plugin list --json
 ```
@@ -57,7 +57,7 @@ claude plugin list --json
 
 ## 离线与通用 Skill
 
-从 [Releases](https://github.com/ARK-Interactive/ark-plugins/releases) 下载 `ark-toolkit-*.zip` 附件，核对发布说明中的 SHA-256。解压到固定目录，保留隐藏文件。在 `ark-toolkit` 目录中执行本地自检，需要 Python 3.9 或更高版本。
+从 [Releases](https://github.com/ARK-Interactive/ark-ai-toolkit/releases) 下载 `ark-toolkit-*.zip` 附件，核对发布说明中的 SHA-256。解压到固定目录，保留隐藏文件。在 `ark-toolkit` 目录中执行本地自检，需要 Python 3.9 或更高版本。
 
 ```sh
 python3 -I -B plugins/ark-ai-toolkit/skills/ark-ar-integration/scripts/doctor.py --self-test

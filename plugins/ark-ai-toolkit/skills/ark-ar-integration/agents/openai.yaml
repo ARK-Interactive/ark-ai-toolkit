@@ -1,0 +1,4 @@
+interface:
+  display_name: "ARK AR SDK 接入"
+  short_description: "核对项目交付和书包版本，识别双端 AR SDK 接口并接入已有书架"
+  default_prompt: "用 $ark-ar-integration 只读核对当前 App 的书架和书权，按本地 AR SDK 实际接口列出接入点与验证步骤。"

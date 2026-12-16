@@ -1,0 +1,617 @@
+#!/usr/bin/env python3
+"""离线核对 ARK 双端示例的配置和接入包，只输出预定义的诊断信息。"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+import time
+from typing import NamedTuple
+from urllib.parse import urlsplit
+
+
+class Example(NamedTuple):
+    platform: str
+    update_config: bool
+    local_expiry: bool
+    license_before_download: bool
+    reader: bool = False
+
+
+# Fingerprint the same fixed, public inputs on both sides of a delivery.
+# This is capability detection, not an authenticity or entitlement check.
+EXAMPLES = {
+    "6c950f4727e20215e65795f761654b425e003583b63425b217fc8fc30a7082d1": Example("ios", True, True, False, reader=True),
+    "f6207e3cbc3267645cc5fbff2075391b4aa410ba2d3ba4867139c875ed6ebf95": Example("android", True, True, False, reader=True),
+    "5ea097cff9cb25807fa8868cd699e76d2da7ee2bcb772c3738e0595d868e06d2": Example("ios", True, True, False, reader=True),
+    "a218bea3cb28403d2071a8b7732ed1eb1bca0c4f570e58b06ee6fd13a34ca96a": Example("android", True, True, False, reader=True),
+    "03117de9e90289a22b4840f14880c2e23d9c451264c97fcab00b72690b92e2ea": Example("android", False, False, True),
+    "4c3cc32f57118dfbc76c2457bcd8ce5e527dc466620b68f01c7089d31d2dce0a": Example("android", True, True, False, reader=True),
+    "dc12ab4ed06749e07abd22957b570582dc7694f08f37cd6cae56102948c01e0c": Example("android", True, True, False),
+    "3f32a1023a122669932d770a5f2d64a0266cec82e01fec340ffb69127f156f26": Example("ios", False, True, False),
+    "1ae0f7a8875c0fbb2b3c9b9be360ccd4fa73b7ababb25e9924bde83e4be2452b": Example("ios", True, True, False, reader=True),
+    "c0ea8026512170279a292ab3a00cf0783b3b237d1596d970374952741374690a": Example("ios", True, True, False),
+}
+SAMPLE_FILES = {
+    "ios": ("ios/example/prepare-binary.py", "ios/example/SDKExampleHost.m"),
+    "android": ("android/example/prepare.py", "android/example/src/com/example/arsdkhost/ExampleSession.java"),
+}
+DEFAULTS = {"captureProfile": "auto", "tabletChannel": "", "phoneChannel": "", "grantExpiresAt": 0}
+LABELS = ("partner", "project", "environment", "channel", "tabletChannel", "phoneChannel", "bookId")
+FIELDS = {
+    **{key: str for key in LABELS},
+    "endpoint": str, "objectOrigins": list, "captureProfile": str, "allowOffline": bool,
+    "grantExpiresAt": int, "readToken": str, "easyARLicense": str,
+}
+LIMITS = "仅核对指定的本地文件。未校验完整交付包、联网、书权、许可匹配、编译或扫码。"
+
+
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+def read_file(path):
+    if not path.is_file() or path.stat().st_size > 1024 * 1024:
+        raise ValueError
+    return path.read_bytes()
+
+
+def reject_constant(_):
+    raise ValueError
+
+
+def read_json(path):
+    data = json.loads(read_file(path).decode("utf-8"), object_pairs_hook=unique_object,
+                      parse_constant=reject_constant)
+    if not isinstance(data, dict):
+        raise ValueError
+    return data
+
+
+def package_path(package, relative):
+    # The package cannot choose paths outside itself, including via a linked directory.
+    path = package
+    for part in Path(relative).parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError
+    return path
+
+
+def profile_files(platform, reader):
+    # Do not open a path supplied by the manifest. These names come from the reviewed SDK.
+    names = ["sdk/compatibility.json", "player/handoff.json"]
+    names.extend("sdk/ar-sdk/" + name for name in (
+        "VERSION", "example-config.json", "example_setup.py", *SAMPLE_FILES[platform]))
+    if reader:
+        names.extend(["sdk/ar-sdk/READER.md", "sdk/ar-sdk/PERMISSIONS.md"])
+    if platform == "ios":
+        framework = "sdk/artifacts/ios/ARDistributionSDK.xcframework/"
+        names.extend([framework + "Info.plist", framework + "ios-arm64/libARDistributionSDK.a"])
+        headers = ["ARSDKBookClient.h", "ARSDKReadingController.h", "ARSDKUnityDriver.h", "module.modulemap"]
+        if reader:
+            headers.append("ARSDKReader.h")
+        names.extend(framework + "ios-arm64/Headers/" + header for header in headers)
+    else:
+        names.append("sdk/artifacts/android/ar-distribution-sdk-0.1.0-rc.2.aar")
+    return sorted(names)
+
+
+def example_key(folder, platform):
+    package = folder.parent.parent
+    reader = any(package_path(package, name).exists() for name in (
+        "sdk/ar-sdk/READER.md", "sdk/ar-sdk/PERMISSIONS.md",
+        "sdk/artifacts/ios/ARDistributionSDK.xcframework/ios-arm64/Headers/ARSDKReader.h"))
+    digest = hashlib.sha256()
+    for name in profile_files(platform, reader):
+        digest.update(hashlib.sha256(read_file(package_path(package, name))).digest())
+    return digest.hexdigest()
+
+
+def sample_profile(folder, platform):
+    return EXAMPLES.get(example_key(folder, platform))
+
+
+def player_paths_match(player):
+    """Compare only names in the reference export, without reading large assets."""
+    prefix = "Frameworks/UnityFramework.framework/Data/"
+    try:
+        root = package_path(player.parent, "player/" + prefix)
+        paths = set()
+        for row in read_file(package_path(player.parent, "player/SHA256SUMS")).decode("utf-8").splitlines():
+            checksum, sep, name = row.partition("  ")
+            if not sep or not re.fullmatch("[0-9a-f]{64}", checksum):
+                return False
+            if name.startswith(prefix):
+                relative = name[len(prefix):]
+                if relative in paths:
+                    return False
+                paths.add(relative)
+        if not paths or not root.is_dir() or root.is_symlink() or root.parent.is_symlink():
+            return False
+        for entry in root.rglob("*"):
+            if entry.is_symlink():
+                return False
+            if entry.is_file():
+                paths.remove(entry.relative_to(root).as_posix())
+        return not paths
+    except (KeyError, OSError, ValueError):
+        return False
+
+
+def valid_address(value, origin=False):
+    if not isinstance(value, str) or re.search(r"[\s\x00-\x1f\\?#]", value):
+        return False
+    try:
+        address = urlsplit(value)
+        return (address.scheme == "https" and bool(address.hostname) and address.username is None
+                and address.port != 0 and not address.netloc.endswith(":")
+                and (not origin or address.path in ("", "/")))
+    except ValueError:
+        return False
+
+
+def check_settings(values, origin, platform, runtime, profile, goal, now, issue):
+    staged = origin == "generated"
+    defaults = {} if staged else DEFAULTS
+    known = set(FIELDS) | {"runtime"}
+    if not staged:
+        # Distribution metadata can be present in the private input but is not bundled by prepare.
+        known.update(("initialBookBytes", "platform"))
+        if "platform" in values and values["platform"] != platform:
+            issue("wrong_platform", origin, "请使用对应平台的配置。", "platform")
+    if values.keys() - known:
+        issue("unexpected_fields", origin, "含模板外字段。请核对是否误用其他配置，勿带入发布凭据。")
+    if (staged or "runtime" in values) and values.get("runtime") != runtime:
+        issue("runtime_mismatch", origin, "核对完整运行库和项目渠道。示例从 Player 写入运行库，改配置无法切换。", "runtime")
+
+    invalid = []
+    for key, kind in FIELDS.items():
+        if key == "grantExpiresAt" and staged and profile and not profile.local_expiry and key not in values:
+            continue
+        value = values.get(key, defaults.get(key))
+        if type(value) is not kind:
+            invalid.append(key)
+        elif key in LABELS:
+            if key in ("tabletChannel", "phoneChannel") and not value:
+                continue
+            if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", value):
+                invalid.append(key)
+        elif key == "endpoint" and not valid_address(value):
+            issue("invalid_endpoint", origin, "需要 HTTPS 服务地址，去掉用户名、查询参数和片段。", key)
+        elif key == "objectOrigins" and (not value or not all(valid_address(x, True) for x in value)):
+            issue("invalid_origins", origin, "填写非空的 HTTPS 对象源列表，每项只保留协议、主机及可选端口。", key)
+        elif key == "grantExpiresAt":
+            if not 0 <= value <= 253402300799:
+                issue("invalid_expiry", origin, "核对授权方给出的 Unix 秒，勿使用毫秒或自行延长。", key)
+            elif value and value <= now:
+                issue("expired", origin, "本地期限已到。核对时钟和读者权限，取得有效配置后重新准备。", key)
+        elif key == "captureProfile" and value not in ("auto", "tablet-mirror", "phone-rear"):
+            invalid.append(key)
+        elif key == "readToken" and value and not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,4096}", value):
+            issue("invalid_token_format", origin, "只填读者令牌，检查空格和 Bearer 前缀。", key)
+        elif key == "easyARLicense" and not value.strip():
+            if goal == "scan":
+                issue("license_required", origin, "扫码前补齐与实际 App 标识匹配的 EasyAR 许可。", key)
+            elif profile and profile.license_before_download:
+                issue("license_before_download", origin, "这份 Android 示例在下载前就要求有效许可。", key)
+    if invalid:
+        issue("invalid_fields", origin, "按接入包模板核对缺失字段、类型和格式。", *invalid)
+
+
+def diagnose(package, platform, config, generated, goal, now):
+    issues = []
+
+    def issue(code, source, action, *fields):
+        # Only constants and known field names are safe to return, including on parse errors.
+        issues.append({"code": code, "source": source, "fields": list(fields), "action": action})
+
+    folder = package / "sdk/ar-sdk"
+    inputs = {"compatibility": package / "sdk/compatibility.json",
+              "player": package / "player/handoff.json"}
+    if config is not None:
+        inputs["config"] = config
+    if generated:
+        inputs["generated"] = generated
+    docs = {}
+    for name, path in inputs.items():
+        try:
+            if name in ("compatibility", "player"):
+                path = package_path(package, path.relative_to(package))
+            docs[name] = read_json(path)
+        except (OSError, ValueError, RecursionError):
+            issue("input_invalid", name, "请提供可读的 UTF-8 JSON 对象，无重复键，大小不超过 1 MiB。")
+    if len(docs) != len(inputs):
+        return issues, None
+    if generated and config.samefile(generated):
+        issue("same_input", "generated", "请分别指定原始配置和工程生成的配置。")
+        return issues, None
+
+    meta, handoff = docs["compatibility"], docs["player"]
+    if handoff.get("platform") != platform or not isinstance(meta.get(platform), dict):
+        issue("wrong_platform", "package", "核对平台参数及 SDK、Player 所属平台。")
+        return issues, None
+    if handoff.get("unityPlayerExported") is not True or handoff.get("hostProvidesEasyARLicense") is not True:
+        issue("player_invalid", "player", "请使用接入包配套的 Player 回执。")
+    if platform == "ios" and not player_paths_match(package / "player"):
+        issue("player_resource_paths", "player",
+              "资源名与 Player 清单不符或无法核对。请在干净目录核验内层 SHA256SUMS，换用核验通过的包重新生成工程。")
+    for key in ("runtime", "unityVersion"):
+        if not isinstance(meta.get(key), str) or not meta[key] or handoff.get(key) != meta[key]:
+            issue("player_mismatch", "player", "从同一份接入包重新准备 SDK 和 Player。", key)
+    try:
+        version = read_file(package_path(package, "sdk/ar-sdk/VERSION")).decode().strip()
+    except (OSError, ValueError):
+        version = None
+    if (not version or version != meta.get("sdkVersion")
+            or type(meta.get("schema")) is not int or meta["schema"] != 1):
+        issue("sdk_mismatch", "compatibility", "核对 SDK 版本文件和兼容清单。")
+    try:
+        profile = sample_profile(folder, platform)
+    except (OSError, ValueError):
+        profile = None
+    if not profile or profile.platform != platform:
+        profile = None
+        issue("unknown_example", "package", "无法匹配配套的示例、原生库和说明。核对交付回执及同包接口，保留本地改动。")
+    if config is None:
+        return issues, profile
+
+    source, staged = docs["config"], docs.get("generated")
+    for name in ("config", "generated"):
+        if name in docs:
+            check_settings(docs[name], name, platform, meta.get("runtime"), profile, goal, now, issue)
+    if profile and not profile.local_expiry and any(
+        x and (x.get("grantExpiresAt") or x.get("allowOffline")) for x in (source, staged)
+    ):
+        issue("expiry_unsupported", "package", "此示例不执行本地到期策略。保持离线关闭，需本地到期时换用支持的接入包。", "grantExpiresAt")
+    if staged is not None:
+        changed = [key for key in FIELDS
+                   if not (key == "grantExpiresAt" and profile and not profile.local_expiry)
+                   and staged.get(key) != source.get(key, DEFAULTS.get(key))]
+        if changed:
+            action = ("先核对原始配置。同包、同应用标识且运行库一致时可按 README 用 --update-config 更新并重建。"
+                      if profile and profile.update_config else "先核对原始配置。保留原工程，从干净副本重新准备并重建。")
+            issue("stale_fields", "generated", action, *changed)
+    return issues, profile
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse's default error can include a credential passed in place of a path.
+        super().error("参数不完整或无效，使用 --help 查看。请只传本地文件路径，不传凭据内容。")
+
+
+def self_test(as_json):
+    """Exercise the installed checker in memory, without reading a project or a credential."""
+    example = {key: "sample" for key in LABELS}
+    example.update(endpoint="https://api.example.invalid", objectOrigins=["https://files.example.invalid"],
+                   captureProfile="auto", allowOffline=False, readToken="", easyARLicense="")
+    passed = True
+    for platform in ("ios", "android"):
+        for goal, expected in (("download", []), ("scan", ["license_required"])):
+            issues = []
+            check_settings(example, "config", platform, "example", Example(platform, True, True, False),
+                           goal, 1, lambda code, *_: issues.append(code))
+            passed = passed and issues == expected
+    message = "ARK 自检通过" if passed else "ARK 自检失败"
+    if as_json:
+        print(json.dumps({"schema": 1, "scope": "self-test", "ok": passed}))
+    else:
+        print(message, "· 仅验证诊断程序，未检查项目配置、书权、构建或设备。")
+    return 0 if passed else 1
+
+
+PRODUCTS = {
+    "ARK AR SDK": {"ios", "android"},
+    "ARK Distribution": {"server", "lab", "cli"},
+    "ARK AI Toolkit": {"ai"},
+}
+
+
+def catalog_report(path, archive, as_json):
+    # The catalogue is data, never a source of paths, URLs or instructions.
+    try:
+        catalog = read_json(path)
+        if set(catalog) != {"schema", "products"} or catalog["schema"] != 1:
+            raise ValueError
+        rows = catalog["products"]
+        if not isinstance(rows, list) or len(rows) != len(PRODUCTS):
+            raise ValueError
+        seen, checks = set(), {}
+        for row in rows:
+            if set(row) != {"product", "version", "build", "files"}:
+                raise ValueError
+            name, files = row["product"], row["files"]
+            if name in seen or name not in PRODUCTS or not isinstance(files, dict) or files.keys() != PRODUCTS[name]:
+                raise ValueError
+            seen.add(name)
+            if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", row["version"]):
+                raise ValueError
+            if not re.fullmatch(r"20[0-9]{6}\.[1-9][0-9]*", row["build"]):
+                raise ValueError
+            for kind, sha in files.items():
+                if not re.fullmatch("[0-9a-f]{64}", sha) or sha in checks:
+                    raise ValueError
+                checks[sha] = (row, kind)
+        if archive:
+            if not archive.is_file() or archive.is_symlink():
+                raise ValueError
+            digest = hashlib.sha256()
+            with archive.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            match = checks.get(digest.hexdigest())
+            rows = [match[0]] if match else []
+    except (KeyError, OSError, TypeError, ValueError, RecursionError):
+        print(json.dumps({"schema": 1, "scope": "catalog", "error": "input_invalid"}) if as_json
+              else "请核对产品清单和归档文件。")
+        return 2
+    if as_json:
+        print(json.dumps({"schema": 1, "scope": "catalog", "products": rows,
+                          "matched": match[1] if archive and rows else None,
+                          "error": None if rows else "unknown_archive"}))
+    elif not rows:
+        print("归档与本清单不匹配。请核对交付记录，无法确定构建。")
+    else:
+        for row in rows:
+            print(row["product"], row["version"], "· 构建", row["build"])
+        if archive:
+            print("摘要匹配", match[1])
+    return 0 if rows else 1
+
+
+def file_digest(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError
+    result = hashlib.sha256()
+    with path.open("rb") as stream:
+        for data in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(data)
+    return result.hexdigest()
+
+
+def inventory(root):
+    """Check a clean extraction. Never execute package contents or follow links."""
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError
+    files = {}
+    for path in root.rglob("*"):
+        if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            raise ValueError
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = path
+            if len(files) > 20000:
+                raise ValueError
+
+    def manifest(name):
+        entries = {}
+        for line in read_file(files[name]).decode().splitlines():
+            digest, sep, relative = line.partition("  ")
+            if not sep or relative in entries or not re.fullmatch("[a-f0-9]{64}", digest):
+                raise ValueError
+            entries[relative] = digest
+        return entries
+
+    outer = manifest("SHA256SUMS")
+    if not outer or set(outer) != set(files) - {"SHA256SUMS"}:
+        raise ValueError
+    inner = manifest("player/SHA256SUMS")
+    if not inner or inner != {key[7:]: val for key, val in outer.items()
+                              if key.startswith("player/") and key != "player/SHA256SUMS"}:
+        raise ValueError
+    # Resolve only filenames enumerated by the filesystem, never text from the manifest.
+    if any(file_digest(files[key]) != digest for key, digest in outer.items()):
+        raise ValueError
+    return outer
+
+
+def linked_matches(package, linked, platform, profile):
+    if platform == "android":
+        binary = next(p for p in profile_files(platform, profile.reader) if p.endswith(".aar"))
+        return file_digest(package_path(package, binary)) == file_digest(linked)
+    if linked.is_symlink() or not linked.is_dir():
+        return False
+    prefix = "sdk/artifacts/ios/ARDistributionSDK.xcframework/"
+    parts = [p for p in profile_files(platform, profile.reader) if p.startswith(prefix)]
+    return all(file_digest(package_path(package, p)) == file_digest(package_path(linked, p[len(prefix):]))
+               for p in parts)
+
+
+def host_floor(path, platform, metadata):
+    # Literal checks only. Build scripts, includes and substitutions never run.
+    if path.is_symlink():
+        raise ValueError
+    text = read_file(path).decode()
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    if platform == "ios":
+        key = r"IPHONEOS_DEPLOYMENT_TARGET"
+        literal = r'\s*=\s*"?([0-9]{1,3}(?:\.[0-9]{1,2}){0,2})"?\s*;'
+        required = metadata[platform]["minVersion"]
+    else:
+        key = r"minSdk(?:Version)?"
+        literal = r'(?:\s*=\s*|\s+|\s*\(\s*)([0-9]{1,3})\s*\)?\s*;?'
+        required = str(metadata[platform]["minApi"])
+    lines = [line.split("//")[0].strip() for line in text.splitlines()]
+    matches = [re.fullmatch(key + literal, line) for line in lines if re.match(key + r"\b", line)]
+    if not matches or not all(matches):
+        return "unresolved"
+
+    def parts(number):
+        return tuple(int(v) for v in (number.split(".")+["0", "0"])[:3])
+    return "below" if any(parts(m.group(1)) < parts(required) for m in matches) else "compatible"
+
+
+def review(args):
+    issues, checks = [], {}
+    platform = args.platform
+    def issue(code, source, action):
+        issues.append(dict(code=code, source=source, fields=[], action=action))
+
+    if args.sha256:
+        scope = "receipt"
+        limits = "仅比较归档与指定回执，未验证回执来源、安装或授权。"
+        try:
+            matches = file_digest(args.archive) == args.sha256
+        except (OSError, ValueError):
+            matches = False
+        checks["receipt"] = "match" if matches else "mismatch"
+        if not matches:
+            issue("receipt_mismatch", "archive", "归档不可读或校验值不一致。保留原件，核对项目交付记录后重新下载。")
+    elif args.environment:
+        import shutil
+        tools = ("xcodebuild", "xcrun") if platform == "ios" else ("java", "javac")
+        for tool in tools:
+            checks[tool] = "available" if shutil.which(tool) else "missing"
+            if checks[tool] == "missing":
+                issue("tool_missing", tool, "请先核对本机开发工具与 PATH，未自动安装或调用。")
+        scope = "environment"
+        limits = "仅检查工具能否定位，未验证版本、许可、编译或真机。"
+    else:
+        scope = "audit"
+        limits = "只读核对。包内一致性不能证明来源、最终链接结果、应用授权或真机兼容。"
+        def inspect(root, origin):
+            try:
+                manifest = inventory(root)
+                problems, profile = diagnose(root, platform, None, None, None, 0)
+                if problems or not profile:
+                    for problem in problems:
+                        issues.append({**problem, "source": origin + "." + problem["source"]})
+                    return None
+                metadata = read_json(package_path(root, "sdk/compatibility.json"))
+                return manifest, profile, metadata
+            except (KeyError, ValueError, OSError, RecursionError):
+                issue("inventory_invalid", origin, "核对原始 ZIP 回执，换用未生成示例的干净解包目录再测两层清单。")
+                return None
+        current = inspect(args.package, "package")
+        checks["package"] = "verified" if current else "unverified"
+        if current:
+            manifest, profile, meta = current
+            checks["interface"] = "reader" if profile.reader else "controller"
+            if args.host:
+                try:
+                    result = host_floor(args.host, platform, meta)
+                except (KeyError, TypeError, ValueError, OSError, AttributeError):
+                    result = "unresolved"
+                checks["host"] = result
+                if result != "compatible":
+                    issue("host_" + result, "host", "对照兼容清单核对实际应用 target 或构建变体的最低系统版本。")
+            if args.linked:
+                try:
+                    same = linked_matches(args.package, args.linked, platform, profile)
+                except (ValueError, OSError, KeyError):
+                    same = False
+                checks["linked"] = "match" if same else "mismatch"
+                if not same:
+                    issue("linked_mismatch", "linked", "实际依赖与接入包不一致或无法读取，请核对链接位置和同批库。")
+            if args.previous:
+                previous = inspect(args.previous, "previous")
+                checks["upgrade"] = "unknown"
+                if previous:
+                    old, old_profile, old_meta = previous
+                    if old == manifest:
+                        checks["upgrade"] = "identical"
+                    elif any(meta.get(k) != old_meta.get(k) for k in ("runtime", "unityVersion", "easyARVersion")):
+                        checks["upgrade"] = "replace_paired_player"
+                    else:
+                        checks["upgrade"] = "review_changed_files"
+        if issues:
+            checks.pop("interface", None)
+            if args.previous:
+                checks["upgrade"] = "unknown"
+    hints = {"identical": "双层清单内容一致，若仅变更发布状态，无需重接。",
+             "replace_paired_player": "运行依赖有变，保留原工程，在独立目录按同批 SDK、Player 和书包重新验证。",
+             "review_changed_files": "交付文件有变，先核对更新记录和本地定制，保留旧目录供回退。",
+             "unknown": "无法确认升级路径，请核对同批交付，不猜测接口。"}
+    advice = hints.get(checks.get("upgrade"))
+    result = dict(schema=1, scope=scope, platform=platform, checks=checks,
+                  issues=issues, advice=advice, limits=limits)
+    if args.json:
+        print(json.dumps(result))
+    else:
+        print(scope, platform or "", limits)
+        for name, state in checks.items():
+            print(name, state)
+        if advice:
+            print(advice)
+        for item in issues:
+            print(item["code"], item["source"], item["action"])
+    return int(bool(issues))
+
+
+def main():
+    parser = Parser(prog="doctor.py", description=__doc__, allow_abbrev=False)
+    parser.add_argument("--self-test", action="store_true", help="仅用内置样例验证诊断程序，不读项目文件")
+    parser.add_argument("--inspect", action="store_true", help="仅识别接入包和可用接口，无需私有配置")
+    parser.add_argument("--package", type=Path, help="已解压的单平台接入包根目录")
+    parser.add_argument("--platform", choices=("ios", "android"))
+    parser.add_argument("--config", type=Path, help="私有配置文件路径")
+    parser.add_argument("--generated", type=Path, help="已生成的 SDKExampleConfig.json 路径")
+    parser.add_argument("--goal", choices=("download", "scan"))
+    parser.add_argument("--json", action="store_true", help="输出机器可读的诊断")
+    parser.add_argument("--catalog", type=Path, help="读取开发者中心提供的产品清单")
+    parser.add_argument("--archive", type=Path, help="按清单核对原始下载文件的 SHA-256")
+    parser.add_argument("--environment", action="store_true", help="只检查本机开发工具能否定位")
+    parser.add_argument("--audit", action="store_true", help="校验干净解包目录和两层清单")
+    parser.add_argument("--host", type=Path, help="指定 project.pbxproj 或应用模块的 Gradle 文件")
+    parser.add_argument("--linked", type=Path, help="指定工程实际引用的 xcframework 目录或 AAR 文件")
+    parser.add_argument("--previous", type=Path, help="与上次交付的干净解包目录比较，预演升级")
+    parser.add_argument("--sha256", help="与 --archive 合用，核对我的交付所示的归档回执")
+    args = parser.parse_args()
+    if args.sha256 is not None:
+        if (not re.fullmatch("[a-f0-9]{64}", args.sha256) or not args.archive or any((
+                args.environment, args.audit, args.host, args.linked, args.previous, args.platform,
+                args.goal, args.package, args.config, args.generated, args.catalog, args.inspect, args.self_test))):
+            parser.error("invalid receipt mode")
+        return review(args)
+    if args.audit or args.environment or args.host or args.linked or args.previous:
+        if (args.audit == args.environment or not args.platform or args.inspect or args.self_test or
+                args.goal or args.config or args.generated or args.catalog or args.archive or
+                (args.environment and any((args.package, args.host, args.linked, args.previous))) or
+                (args.audit and not args.package)):
+            parser.error("invalid review mode")
+        return review(args)
+    inputs = (args.package, args.platform, args.config, args.goal)
+    if args.catalog or args.archive:
+        if not args.catalog or any(inputs) or args.generated or args.inspect or args.self_test:
+            parser.error("catalog is independent")
+        return catalog_report(args.catalog, args.archive, args.json)
+    if args.self_test:
+        if any(inputs) or args.generated or args.inspect:
+            parser.error("self-test is independent")
+        return self_test(args.json)
+    if args.inspect:
+        if not args.package or not args.platform or args.config or args.generated or args.goal:
+            parser.error("inspect only needs package and platform")
+    elif not all(inputs):
+        parser.error("specify all inputs")
+    try:
+        issues, profile = diagnose(args.package, args.platform, args.config, args.generated, args.goal, int(time.time()))
+    except (OSError, ValueError, RecursionError):
+        issues, profile = [{"code": "input_invalid", "source": "files", "fields": [], "action": "请核对文件状态。"}], None
+    scope = "inspect" if args.inspect else ("compare" if args.generated else "preflight")
+    if args.json:
+        print(json.dumps({"schema": 1, "scope": scope, "platform": args.platform, "goal": args.goal,
+                          "example": profile._asdict() if profile else None, "limits": LIMITS, "issues": issues}))
+    else:
+        print({"inspect": "接入包核对", "compare": "配置比对", "preflight": "准备前核对"}[scope], "·", LIMITS)
+        if profile:
+            print("书架接入", "可使用 ARSDKReader 或保留分步接口" if profile.reader else "使用 ARSDKReadingController 分步接口")
+            print("示例能力", "可原位更新" if profile.update_config else "需重新准备",
+                  "·", "支持本地到期" if profile.local_expiry else "不支持本地到期",
+                  "·", "下载前需要许可" if profile.license_before_download else "仅准备书包可留空许可")
+        for item in issues:
+            print(item["code"], item["source"], ", ".join(item["fields"]), item["action"])
+        if not issues:
+            print("未发现本次检查范围内的问题。")
+    if any(x["code"] == "input_invalid" for x in issues):
+        return 2
+    return int(bool(issues))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

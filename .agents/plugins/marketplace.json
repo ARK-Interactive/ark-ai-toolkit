@@ -1,0 +1,17 @@
+{
+  "name": "ark-interactive",
+  "plugins": [
+    {
+      "category": "Developer Tools",
+      "name": "ark-ai-toolkit",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/ark-ai-toolkit",
+        "source": "local"
+      }
+    }
+  ]
+}

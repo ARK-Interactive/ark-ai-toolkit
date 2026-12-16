@@ -1,0 +1,16 @@
+{
+  "metadata": {
+    "description": "ARK SDK 接入、书包版本查询、离线诊断与分发预演解读"
+  },
+  "name": "ark-interactive",
+  "owner": {
+    "name": "ARK Interactive"
+  },
+  "plugins": [
+    {
+      "description": "ARK SDK 接入、书包版本查询、离线诊断与分发预演解读",
+      "name": "ark-ai-toolkit",
+      "source": "./plugins/ark-ai-toolkit"
+    }
+  ]
+}

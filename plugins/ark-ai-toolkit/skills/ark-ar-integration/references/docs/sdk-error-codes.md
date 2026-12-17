@@ -13,8 +13,8 @@ description: 从 NSError、Android JSON/Future 和阅读事件取错误码，判
 
 | 来源 | 取值位置 | 判定 |
 | --- | --- | --- |
-| iOS 书包客户端 | `NSError.userInfo["reason"]`，阶段取 `userInfo["phase"]` | 错误域是 `com.bookboo.arsdk.book`，数值 `code` 固定为 1。说明文本看 `localizedFailureReason`。 |
-| Android 书包客户端 | `books[bookId].error` 或 `updateError` | Future 自身也可能异常结束。对正常回调始终检查 `state`，取 `ready` 才打开。 |
+| iOS AR内容包客户端 | `NSError.userInfo["reason"]`，阶段取 `userInfo["phase"]` | 错误域是 `com.bookboo.arsdk.book`，数值 `code` 固定为 1。说明文本看 `localizedFailureReason`。 |
+| Android AR内容包客户端 | `books[bookId].error` 或 `updateError` | Future 自身也可能异常结束。对正常回调始终检查 `state`，取 `ready` 才打开。 |
 | 两端阅读控制器 | `phase`、`reason`、`requestId`、`terminal` | `openRejected` 表示本次调用被拒绝。其它失败以 `terminal` 判定能否释放宿主。 |
 
 <a id="download-errors"></a>
@@ -27,7 +27,7 @@ description: 从 NSError、Android JSON/Future 和阅读事件取错误码，判
 | --- | --- | --- |
 | `unauthorized` | 读者令牌无效或已过期 | SDK 可让提供器刷新。持续失败时恢复登录或读者凭据，再准备。 |
 | `forbidden` | 读者无该书权限，或项目范围、渠道不匹配 | 校对回执与宿主授权。权限恢复后重新准备。 |
-| `unavailable` / `incompatible` | 渠道无可用书包，或当前运行库不兼容 | 核对书籍、平台、渠道和运行库，检查发布状态。 |
+| `unavailable` / `incompatible` | 渠道无可用AR内容包，或当前运行库不兼容 | 核对书籍、平台、渠道和运行库，检查发布状态。 |
 | `invalidCatalog` / `integrity` | 清单、对象内容或路径不符合约定 | 校验发布归档和版本清单。保留修订和失败阶段。 |
 | `transport` / `expiredObjectURL` | 网络异常，或短时对象地址失效 | 恢复网络，通过原客户端重试。SDK 针对可续传的对象重新申请签名地址。 |
 | `diskFull` / `cacheLimit` | 可用空间或缓存预算不足 | 先结束阅读，再按平台接口释放空间并重新准备。 |

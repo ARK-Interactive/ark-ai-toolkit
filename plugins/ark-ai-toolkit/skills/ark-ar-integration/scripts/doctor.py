@@ -23,6 +23,8 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    "e0844e1ccf160e393e14ded1495dea3be64f435e3f8a3da5044aeb5f15b31ab2": Example("ios", True, True, False, reader=True),
+    "fca2658327eceff63f3ab4dd9d9886c8dcb29c872caf52061c1db50840e9045d": Example("android", True, True, False, reader=True),
     "6c950f4727e20215e65795f761654b425e003583b63425b217fc8fc30a7082d1": Example("ios", True, True, False, reader=True),
     "f6207e3cbc3267645cc5fbff2075391b4aa410ba2d3ba4867139c875ed6ebf95": Example("android", True, True, False, reader=True),
     "5ea097cff9cb25807fa8868cd699e76d2da7ee2bcb772c3738e0595d868e06d2": Example("ios", True, True, False, reader=True),
@@ -524,7 +526,7 @@ def review(args):
             if args.previous:
                 checks["upgrade"] = "unknown"
     hints = {"identical": "双层清单内容一致，若仅变更发布状态，无需重接。",
-             "replace_paired_player": "运行依赖有变，保留原工程，在独立目录按同批 SDK、Player 和书包重新验证。",
+             "replace_paired_player": "运行依赖有变，保留原工程，在独立目录按同批 SDK、Player 和AR内容包重新验证。",
              "review_changed_files": "交付文件有变，先核对更新记录和本地定制，保留旧目录供回退。",
              "unknown": "无法确认升级路径，请核对同批交付，不猜测接口。"}
     advice = hints.get(checks.get("upgrade"))
@@ -603,7 +605,7 @@ def main():
             print("书架接入", "可使用 ARSDKReader 或保留分步接口" if profile.reader else "使用 ARSDKReadingController 分步接口")
             print("示例能力", "可原位更新" if profile.update_config else "需重新准备",
                   "·", "支持本地到期" if profile.local_expiry else "不支持本地到期",
-                  "·", "下载前需要许可" if profile.license_before_download else "仅准备书包可留空许可")
+                  "·", "下载前需要许可" if profile.license_before_download else "仅准备AR内容包可留空许可")
         for item in issues:
             print(item["code"], item["source"], ", ".join(item["fields"]), item["action"])
         if not issues:

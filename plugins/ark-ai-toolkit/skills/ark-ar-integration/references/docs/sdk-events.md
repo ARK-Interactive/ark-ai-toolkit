@@ -1,11 +1,11 @@
 ---
 title: 生命周期与事件
-description: 阅读请求的状态顺序、终态、事件字段和书包准备回执。
+description: 阅读请求的状态顺序、终态、事件字段和AR内容包准备回执。
 ---
 
 使用 [ARSDKReader](./sdk-reader.md) 时，以 `requestId` 和 `action` 区分事件。`enrollmentWaiting` 是等待录入，`microphoneDenied` 和 `microphoneUnavailable` 分别表示没有权限和设备暂不可用。录入中的事件仍可能是非终态。
 
-适用 **0.1.0-rc.2**。iOS 和 Android 的阅读控制器使用相同的事件字段，两端准备书包的结果结构各自定义。
+适用 **0.1.0-rc.2**。iOS 和 Android 的阅读控制器使用相同的事件字段，两端准备AR内容包的结果结构各自定义。
 
 <a id="reading-events"></a>
 
@@ -25,9 +25,9 @@ close    → closing   → closed (terminal: true)
 | 阶段 | 表示什么 | 宿主动作 |
 | --- | --- | --- |
 | `openRejected` | 这次调用未获得新请求 ID | 按 `reason` 处理本次点击，保留现有会话。 |
-| `acquiring` | 控制器正在获取可读书包与租约 | 记录请求 ID，显示加载，把重复操作限制在同一个请求上。 |
+| `acquiring` | 控制器正在获取可读AR内容包与租约 | 记录请求 ID，显示加载，把重复操作限制在同一个请求上。 |
 | `startingUnity` | 启动 Player 或验证 EasyAR | 等待就绪；启动和授权阶段有单独的 60 秒计时。 |
-| `loadingBook` | 开始向 Player 提交书包，等待内容激活 | 等待 `contentReady`；发送成功后开始单独的加载计时。 |
+| `loadingBook` | 开始向 Player 提交AR内容包，等待内容激活 | 等待 `contentReady`；发送成功后开始单独的加载计时。 |
 | `contentReady` | 内容由 Unity 激活 | 可显示阅读状态，另行观察真实识别和媒体。 |
 | `cameraFirstInput` / `firstFrame` | 分别是最早相机输入和阅读观察阶段的首帧 | 用于测量设备表现。 |
 | `targetFound` / `targetLost` | 识别目标出现或丢失 | 可读取 `targetId`、`isCover`。 |
@@ -70,7 +70,7 @@ close    → closing   → closed (terminal: true)
 
 <a id="prepare-results"></a>
 
-## 书包准备结果
+## AR内容包准备结果
 
 **iOS** 的进度和完成回调在主队列送达。成功时 `receipt.phase` 为 `ready`。失败从 `NSError.userInfo["reason"]` 读取。
 
@@ -80,6 +80,6 @@ close    → closing   → closed (terminal: true)
 | --- | --- |
 | `completedBytes / totalBytes` | 当前阶段涉及的文件字节。用它表示当前任务进度。 |
 | `downloadedBytes / downloadTotalBytes` | 本次网络传输。复用已验证缓存时，下载字节可以为 0。 |
-| `updateError` | `ready` 可伴随非空 `updateError`。本次更新失败但回退书包可用，以回执返回的 `revision` 为准。 |
+| `updateError` | `ready` 可伴随非空 `updateError`。本次更新失败但回退AR内容包可用，以回执返回的 `revision` 为准。 |
 
 [iOS 准备方法](./sdk-reference-ios.md#prepare) · [Android 准备方法](./sdk-reference-android.md#prepare) · [错误码与恢复](./sdk-error-codes.md)

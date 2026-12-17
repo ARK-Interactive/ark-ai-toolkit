@@ -8,7 +8,7 @@ description: 0.1.0-rc.2 Java 方法签名、Future、JSON 结构、线程与 Uni
 | 类型 | 用途 |
 | --- | --- |
 | [`BookPackageConfiguration`、`AndroidBookPackages`](#book-client-init) | 配置分发范围并创建一册书的客户端。 |
-| [`BookPackageClient`](#bookpackageclient) | 准备书包，订阅进度，管理客户端。 |
+| [`BookPackageClient`](#bookpackageclient) | 准备AR内容包，订阅进度，管理客户端。 |
 | [`ARSDKReadingController`](#arsdkreadingcontroller) | 管理一次 AR 阅读请求及生命周期。 |
 
 ## 从已有书架接入
@@ -24,12 +24,12 @@ public String prepareWithProgress(Consumer<JSONObject> progress, Consumer<JSONOb
 ```
 
 - 新版 `BookPackageClient.prepareWithProgress` 返回任务 ID，进度和一次性完成通知在主线程。相同客户端的并发调用共用任务，`cancel(taskId)` 影响全部加入者。按 `taskId`、`terminal` 和 `status` 判断 `ready`、`cancelled`、`failed`。原 `subscribe` 在工作线程调用。旧包没有新方法时继续使用 `prepareTask()`。
-- 各账号使用独立的匿名 `namespace`。`cacheUsage()`、`setCacheLimitBytes(long)`、`trimCache()`、`clearBookCache()` 和 `clearSoundProfile()` 返回 `CompletableFuture<JSONObject>`。书包和声音模板分别清理。不要在主线程同步等待。
-- 遇到 `captureMismatch`，核对渠道、镜架或手机后摄与书包规格，修正后重新准备。不要修改内部缓存文件。
+- 各账号使用独立的匿名 `namespace`。`cacheUsage()`、`setCacheLimitBytes(long)`、`trimCache()`、`clearBookCache()` 和 `clearSoundProfile()` 返回 `CompletableFuture<JSONObject>`。AR内容包和声音模板分别清理。不要在主线程同步等待。
+- 遇到 `captureMismatch`，核对渠道、镜架或手机后摄与AR内容包规格，修正后重新准备。不要修改内部缓存文件。
 
 <a id="book-client-init"></a>
 
-## 创建书包客户端
+## 创建AR内容包客户端
 
 ```java
 public BookPackageConfiguration(URI endpoint, String partner, String project,
@@ -67,9 +67,9 @@ public CompletableFuture<String> prepare();
 
 | Future 的结果 | 宿主动作 |
 | --- | --- |
-| 返回 JSON，`books[bookId].state=ready` | 取 `revision`，允许发起打开。非空 `updateError` 表示使用可用的回退书包。 |
-| 返回 JSON，`state=failed` 或 `missing` | 读取 `error`，取消时可收到 `missing`。保留在书包准备界面。 |
-| 异常完成 | 处理异常，例如书包客户端已关闭或当前仍持有阅读会话。 |
+| 返回 JSON，`books[bookId].state=ready` | 取 `revision`，允许发起打开。非空 `updateError` 表示使用可用的回退AR内容包。 |
+| 返回 JSON，`state=failed` 或 `missing` | 读取 `error`，取消时可收到 `missing`。保留在AR内容包准备界面。 |
+| 异常完成 | 处理异常，例如AR内容包客户端已关闭或当前仍持有阅读会话。 |
 
 一次正常返回的示例：
 
@@ -115,7 +115,7 @@ public String snapshot();
 public AutoCloseable subscribe(Consumer<String> listener);
 ```
 
-`snapshot()` 读取最新 JSON。`subscribe` 监听后续快照，回调在客户端工作线程，订阅本身不补发当前快照。关闭返回的句柄可退订。 [书包回执与字节字段](./sdk-events.md#prepare-results)
+`snapshot()` 读取最新 JSON。`subscribe` 监听后续快照，回调在客户端工作线程，订阅本身不补发当前快照。关闭返回的句柄可退订。 [AR内容包回执与字节字段](./sdk-events.md#prepare-results)
 
 <a id="close-client"></a>
 
@@ -149,7 +149,7 @@ public ARSDKReadingController(String runtime, String license, PlayerDriver playe
 public String openBook(BookPackageClient book, String captureProfile);
 ```
 
-在主线程由用户操作触发。传入准备成功的书包客户端和实际采集规格。接受时返回请求 ID，立即拒绝时返回 `null` 和 `openRejected` 回执。`acquiring` 可能在方法返回前同步发出。
+在主线程由用户操作触发。传入准备成功的AR内容包客户端和实际采集规格。接受时返回请求 ID，立即拒绝时返回 `null` 和 `openRejected` 回执。`acquiring` 可能在方法返回前同步发出。
 
 <a id="close-book"></a>
 

@@ -26,7 +26,7 @@ description: 为 UIKit 或 Android GameActivity 接上随包 Player，或对接�
 | 要实现的功能 | 接口与条件 |
 | --- | --- |
 | 观察 Unity 窗口第一次呈现内容 | `onFirstPresentation`，收到 `framePresented`。 |
-| 接收当前书包的内容事件 | `onContentEvent`，阅读可见且会话匹配时触发。 |
+| 接收当前AR内容包的内容事件 | `onContentEvent`，阅读可见且会话匹配时触发。 |
 | 读取 Unity 窗口 | `unityWindow`，窗口就绪前可为空。 |
 | 使用自己的返回按钮 | 调用 `hideNativeCloseButton`，并让自己的按钮继续关闭当前请求。 |
 | 向书内互动发送项目命令 | `sendContentCommand:`，在活跃会话内容就绪且窗口可见时发送。命令须能序列化为 JSON。 |
@@ -35,7 +35,7 @@ description: 为 UIKit 或 Android GameActivity 接上随包 Player，或对接�
 
 ### iOS 自定义 Player
 
-有自有 Unity 窗口时，让适配器实现公开头文件 `ARSDKReadingController.h` 中的 `ARSDKPlayerDriver`。控制器在主队列控制 Player。适配器异步回传 Unity 事件，并在释放书包期间保持 Unity 运行。
+有自有 Unity 窗口时，让适配器实现公开头文件 `ARSDKReadingController.h` 中的 `ARSDKPlayerDriver`。控制器在主队列控制 Player。适配器异步回传 Unity 事件，并在释放AR内容包期间保持 Unity 运行。
 
 ```objc
 - (BOOL)showOrStart;
@@ -46,13 +46,13 @@ description: 为 UIKit 或 Android GameActivity 接上随包 Player，或对接�
 前两个方法分别报告能否呈现 Player、能否交付命令。打开与关闭的最终业务状态由[阅读事件](./sdk-events.md#reading-events)确认。
 
 <details>
-<summary>iOS 底层书包会话接口</summary>
+<summary>iOS 底层AR内容包会话接口</summary>
 
 阅读控制器通过以下接口管理文件租约。自行接管会话生命周期时，按同一会话和租约核对回执。描述符仅在本机适配层传递。
 
 | 接口 | 用途 |
 | --- | --- |
-| `acquireWithCaptureProfile:completion:` | 取得已准备书包的描述符与租约。 |
+| `acquireWithCaptureProfile:completion:` | 取得已准备AR内容包的描述符与租约。 |
 | `submitSession:deliver:completion:` | 用指定会话向 Player 交付描述符。 |
 | `discardUnsubmittedSession:completion:` | 在描述符尚未交付时释放会话。 |
 | `acceptUnityEvent:completion:` | 匹配 Unity 会话回执并更新本地状态。 |
@@ -83,13 +83,13 @@ void returnToHost();
 前两个方法分别报告能否显示或启动 Player、能否交付命令。关闭流程参照[匹配请求的终态](./sdk-events.md#terminal)。
 
 <details>
-<summary>Android 底层事件与书包会话接口</summary>
+<summary>Android 底层事件与AR内容包会话接口</summary>
 
 | 接口 | 用途 |
 | --- | --- |
 | `UnityPackageEvents.onSceneEvent(String)` | Unity 的 JNI 事件入口。 |
 | `UnityPackageEvents.matchesLease(root, book, revision, id)` | 平台桥接核对当前租约。 |
-| `BookPackageClient.acquire(captureProfile)` | 取得本机书包描述符与租约。 |
+| `BookPackageClient.acquire(captureProfile)` | 取得本机AR内容包描述符与租约。 |
 | `BookPackageClient.abandon(session, lease)` | 释放尚未交付的描述符。 |
 | `BookPackageClient.onUnityEvent(json)` | 匹配 Unity 会话回执并更新本地状态。 |
 

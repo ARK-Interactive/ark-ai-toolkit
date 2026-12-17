@@ -19,11 +19,11 @@ description: 0.1.0-rc.2 Objective-C 方法签名、参数、回执、线程要�
 
 先对照实际依赖。若同包示例提供 `[ARSDKUnityDriver deviceIssueForCaptureProfile:profile]`，请在整书准备前按实际镜头规格检查设备，发现不匹配就留在书架。预检不会申请权限，也无法解决低版本宿主的构建冲突。
 
-使用随包 `ARSDKReader.h` 和[简化阅读示例](./sdk-reader.md)，或保留下方分步接口。旧包缺少该头文件时请使用同包说明。创建书包客户端时传入固定的 `captureProfile`，前摄镜架用 `tablet-mirror`，手机后摄用 `phone-rear`，与打开时一致。旧初始化方法省略此参数，无法提前核对宿主选定的镜头。
+使用随包 `ARSDKReader.h` 和[简化阅读示例](./sdk-reader.md)，或保留下方分步接口。旧包缺少该头文件时请使用同包说明。创建AR内容包客户端时传入固定的 `captureProfile`，前摄镜架用 `tablet-mirror`，手机后摄用 `phone-rear`，与打开时一致。旧初始化方法省略此参数，无法提前核对宿主选定的镜头。
 
 - 新版 `prepareWithProgress:completion:` 返回任务 ID。相同客户端的并发请求共享任务，各调用方在主队列收到后续进度和一次完成通知。按 `taskId`、`terminal`、`status` 判断 `ready`、`cancelled` 或 `failed`，失败和取消看 `error.userInfo`。只对匹配请求生效，取消会影响全部加入者。
 - 每个账号使用独立的匿名 `cacheNamespace`。查询用 `cacheUsageWithCompletion:`，预算和整理用 `setCacheLimitBytes:completion:`、`trimCacheWithCompletion:`。`clearBookCacheWithCompletion:` 和 `clearSoundProfileWithCompletion:` 分别删除内容和声音模板。等当前请求释放后再清理。
-- 阅读状态以同一请求的 `contentReady` 和 `terminal` 为准。`captureMismatch` 时先核对项目配置和书包规格，再重新准备。
+- 阅读状态以同一请求的 `contentReady` 和 `terminal` 为准。`captureMismatch` 时先核对项目配置和AR内容包规格，再重新准备。
 
 ## ARSDKBookClient
 
@@ -49,14 +49,14 @@ description: 0.1.0-rc.2 Objective-C 方法签名、参数、回执、线程要�
 
 | 参数 | 要求 |
 | --- | --- |
-| `bookID`、`runtime` | 使用已发布书包的书籍 ID 和配套 Player 的完整运行库标识。 |
+| `bookID`、`runtime` | 使用已发布AR内容包的书籍 ID 和配套 Player 的完整运行库标识。 |
 | `endpoint`、`objectOrigins` | 分发 HTTPS 入口，以及允许下载的 HTTPS 对象源。 |
 | `partner`、`project`、`environment`、`channel` | 分发范围和发布渠道。 |
 | `cacheNamespace`、`cacheDirectory` | 按宿主账号或项目隔离的命名空间及 App 私有目录文件 URL。 |
 | `tokenProvider` | 可为空。签名读者令牌由此提供，`refresh=YES` 时尝试刷新。SDK 在客户端工作队列串行调用。 |
 | `access` | 必填。SDK 在工作队列调用 `access(bookID, offline)`，返回是否授权该书及对应离线策略。 |
 
-初始化配置供后续准备复用，访问拒绝在书包操作的回执中处理。 [配置字段](https://ark-developers.ark-interact-8171.chatgpt.site/docs/sdk-setup/#配置字段)
+初始化配置供后续准备复用，访问拒绝在AR内容包操作的回执中处理。 [配置字段](https://ark-developers.ark-interact-8171.chatgpt.site/docs/sdk-setup/#配置字段)
 
 <a id="prepare"></a>
 
@@ -69,7 +69,7 @@ description: 0.1.0-rc.2 Objective-C 方法签名、参数、回执、线程要�
 
 返回本次准备任务 ID。进行中重复调用会加入同一任务，每次调用的完成回调都会收到结果。进度回调可为空，完成回调必填。两个回调均在主队列送达。
 
-- **成功**。回执含 `phase=ready`、`revision`、`runtime`、`taskId`、`bookId`、`downloadedBytes`、`elapsedMs` 和 `updateError`。非空 `updateError` 表示本次更新失败但可继续使用回执指定的书包。
+- **成功**。回执含 `phase=ready`、`revision`、`runtime`、`taskId`、`bookId`、`downloadedBytes`、`elapsedMs` 和 `updateError`。非空 `updateError` 表示本次更新失败但可继续使用回执指定的AR内容包。
 - **失败**。从 `NSError.userInfo[@"reason"]` 取业务原因，从 `userInfo[@"phase"]` 取阶段。 [准备字段](./sdk-events.md#prepare-results) · [错误码](./sdk-error-codes.md#download-errors)
 
 <a id="cancel"></a>
@@ -119,7 +119,7 @@ description: 0.1.0-rc.2 Objective-C 方法签名、参数、回执、线程要�
 - (void)close:(NSString *)requestID;
 ```
 
-在主队列发起关闭。未知 ID 无操作。保持控制器、Player 和书包客户端引用，直到该请求收到 `terminal: true`。已提交会话的关闭未确认时，可用原 ID 重试。 [终态与回退](./sdk-events.md#terminal)
+在主队列发起关闭。未知 ID 无操作。保持控制器、Player 和AR内容包客户端引用，直到该请求收到 `terminal: true`。已提交会话的关闭未确认时，可用原 ID 重试。 [终态与回退](./sdk-events.md#terminal)
 
 <a id="host-lifecycle"></a>
 

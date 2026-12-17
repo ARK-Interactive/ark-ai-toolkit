@@ -1,6 +1,6 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "description": "ARK SDK 接入、书包版本查询、离线诊断与分发预演解读",
+  "description": "ARK SDK 接入、AR内容包版本查询、离线诊断与分发预演解读",
   "name": "ark-ai-toolkit",
-  "version": "0.1.3"
+  "version": "0.1.5"
 }

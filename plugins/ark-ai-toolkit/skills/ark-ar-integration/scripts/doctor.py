@@ -23,6 +23,8 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    "d8199676c1120a48790e8adc4d727a93c5d40ea0734fe23e696ca7440c519cdf": Example("android", True, True, False, reader=True),
+    "67ee8a6de2ea3fb5bed78929caef131081c817ce997be352b5aea93d164f6c9c": Example("ios", True, True, False, reader=True),
     "e0844e1ccf160e393e14ded1495dea3be64f435e3f8a3da5044aeb5f15b31ab2": Example("ios", True, True, False, reader=True),
     "fca2658327eceff63f3ab4dd9d9886c8dcb29c872caf52061c1db50840e9045d": Example("android", True, True, False, reader=True),
     "6c950f4727e20215e65795f761654b425e003583b63425b217fc8fc30a7082d1": Example("ios", True, True, False, reader=True),

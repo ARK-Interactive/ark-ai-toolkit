@@ -4,5 +4,5 @@
   },
   "description": "ARK SDK 接入、AR内容包版本查询、离线诊断与分发预演解读",
   "name": "ark-ai-toolkit",
-  "version": "0.1.5"
+  "version": "0.1.6"
 }

@@ -23,6 +23,9 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # Q-05, reviewed universal SDKs. The profile includes the native library, not just the version.
+    "e4de7cc9cda596be97fcf4fd11859d06ca5ade4fdb6c436f932e3eb4263e00e1": Example("ios", True, True, False, reader=True),
+    "a6dc93717f87dbe58504d3dd81125424592352f2e3e715bad239438b18366c3d": Example("android", True, True, False, reader=True),
     "d8199676c1120a48790e8adc4d727a93c5d40ea0734fe23e696ca7440c519cdf": Example("android", True, True, False, reader=True),
     "67ee8a6de2ea3fb5bed78929caef131081c817ce997be352b5aea93d164f6c9c": Example("ios", True, True, False, reader=True),
     "e0844e1ccf160e393e14ded1495dea3be64f435e3f8a3da5044aeb5f15b31ab2": Example("ios", True, True, False, reader=True),

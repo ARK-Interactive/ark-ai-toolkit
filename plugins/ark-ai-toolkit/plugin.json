@@ -2,5 +2,5 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "description": "ARK SDK 接入、工具下载、离线诊断与正式接入核对",
   "name": "ark-ai-toolkit",
-  "version": "0.1.8"
+  "version": "0.1.9"
 }

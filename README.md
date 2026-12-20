@@ -2,7 +2,7 @@
 
 让 Codex 和 Claude Code 在现有 iOS 或 Android App 中找到 AR 阅读的接入位置，核对 SDK 和 Player 依赖，排查AR 内容包下载、退出与换号问题。两个插件入口共用同一份 [Skill](plugins/ark-ai-toolkit/skills/ark-ar-integration/SKILL.md)、离线诊断脚本与示例。
 
-[ARK Developer](https://ark-developers.ark-interact-8171.chatgpt.site/) · [项目领取](https://ark-developers.ark-interact-8171.chatgpt.site/docs/downloads/) · [离线安装包](https://github.com/ARK-Interactive/ark-ai-toolkit/releases/latest)
+[ARK Developer](https://ark-developers.ark-interact-8171.chatgpt.site/) · [我的下载](https://ark-developers.ark-interact-8171.chatgpt.site/docs/downloads/) · [离线安装包](https://github.com/ARK-Interactive/ark-ai-toolkit/releases/latest)
 
 ## 安装
 
@@ -67,15 +67,13 @@ python3 -I -B plugins/ark-ai-toolkit/skills/ark-ar-integration/scripts/doctor.py
 - 也可直接让其他助手阅读 `plugins/ark-ai-toolkit/skills/ark-ar-integration/SKILL.md`。使用项目级 Skill 时，将整个 `ark-ar-integration` 目录放入项目的 `.agents/skills/` 或 `.claude/skills/`，保留已有定制。插件和项目级 Skill 任选一种。
 - 从本地市场切换到 Git 时，先核对同名市场的来源。确定只有此插件在使用后，按下方说明卸载插件，再用 `codex plugin marketplace remove ark-interactive` 或 `claude plugin marketplace remove ark-interactive` 移除原市场，重新按上方步骤安装。
 
-## 项目与权限
+## 开发者账号
 
-使用 Skill 和离线自检无需项目领取码。此仓库不含 SDK、Player、AR 内容包、正式授权、项目配置或 ARK CLI。使用项目命令前请从 [ARK Developer](https://ark-developers.ark-interact-8171.chatgpt.site/docs/cli/) 安装配套的 ARK CLI。没有 CLI 也可通过网页领取，在本地按实际接入包核对接口。
+离线自检无需登录。需要下载 SDK 或分发工具时，请先从 [ARK Developer](https://ark-developers.ark-interact-8171.chatgpt.site/docs/cli/) 安装 CLI，再由本人在终端执行以下命令，在浏览器确认连接。
 
-领取码、邮箱验证码、授权文件和临时链接请保留在自己的环境中，不要发给助手或贴到公开的 Issue。更新插件不会更新 SDK、发布AR 内容包或改变线上服务。
+```sh
+ark auth connect --server https://ark-developers.ark-interact-8171.chatgpt.site
+ark tools list
+```
 
-## 卸载
-
-仅执行所用客户端对应的命令，保留工程文件。
-
-- Codex 使用 `codex plugin remove ark-ai-toolkit@ark-interactive`。
-- Claude Code 使用 `claude plugin uninstall ark-ai-toolkit@ark-interactive`。
+助手复用本机连接。请勿向助手提供账号密码、临时链接或授权文件。卸载插件不影响现有 SDK 和已发布的内容。

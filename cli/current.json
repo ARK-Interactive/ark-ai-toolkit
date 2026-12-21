@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "product": "cli",
+  "version": "1.0.0",
+  "publishedAt": 1797830203000,
+  "summary": "在浏览器确认账号连接后，可通过终端下载、校验 SDK 和分发工具。",
+  "file": {
+    "name": "ark-interactive-cli-1.0.0.tgz",
+    "bytes": 54040,
+    "sha256": "6a8ef6828afa900ca163aeed9b530db0510d60d69108f77d1b57144845b15b88"
+  }
+}

@@ -23,6 +23,9 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # R-03, isolated 1.0.0 candidates, build 20261221.1. Keep historical profiles intact.
+    "55479d8c14c8702b704d2b9ee7e188a185553f7db1c13be29a56b75af1165846": Example("ios", True, True, False, reader=True),
+    "508b7e974a3aae99b0e70921136dbc29961789ea73705f238f23423d5c055a1e": Example("android", True, True, False, reader=True),
     # Q-05, reviewed universal SDKs. The profile includes the native library, not just the version.
     "e4de7cc9cda596be97fcf4fd11859d06ca5ade4fdb6c436f932e3eb4263e00e1": Example("ios", True, True, False, reader=True),
     "a6dc93717f87dbe58504d3dd81125424592352f2e3e715bad239438b18366c3d": Example("android", True, True, False, reader=True),
@@ -90,7 +93,7 @@ def package_path(package, relative):
     return path
 
 
-def profile_files(platform, reader):
+def profile_files(platform, reader, version="0.1.0-rc.2"):
     # Do not open a path supplied by the manifest. These names come from the reviewed SDK.
     names = ["sdk/compatibility.json", "player/handoff.json"]
     names.extend("sdk/ar-sdk/" + name for name in (
@@ -105,7 +108,9 @@ def profile_files(platform, reader):
             headers.append("ARSDKReader.h")
         names.extend(framework + "ios-arm64/Headers/" + header for header in headers)
     else:
-        names.append("sdk/artifacts/android/ar-distribution-sdk-0.1.0-rc.2.aar")
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", version):
+            raise ValueError("Invalid SDK version")
+        names.append(f"sdk/artifacts/android/ar-distribution-sdk-{version}.aar")
     return sorted(names)
 
 
@@ -115,7 +120,8 @@ def example_key(folder, platform):
         "sdk/ar-sdk/READER.md", "sdk/ar-sdk/PERMISSIONS.md",
         "sdk/artifacts/ios/ARDistributionSDK.xcframework/ios-arm64/Headers/ARSDKReader.h"))
     digest = hashlib.sha256()
-    for name in profile_files(platform, reader):
+    version = read_file(package_path(package, "sdk/ar-sdk/VERSION")).decode().strip()
+    for name in profile_files(platform, reader, version):
         digest.update(hashlib.sha256(read_file(package_path(package, name))).digest())
     return digest.hexdigest()
 
@@ -419,7 +425,8 @@ def inventory(root):
 
 def linked_matches(package, linked, platform, profile):
     if platform == "android":
-        binary = next(p for p in profile_files(platform, profile.reader) if p.endswith(".aar"))
+        version = read_file(package_path(package, "sdk/ar-sdk/VERSION")).decode().strip()
+        binary = next(p for p in profile_files(platform, profile.reader, version) if p.endswith(".aar"))
         return file_digest(package_path(package, binary)) == file_digest(linked)
     if linked.is_symlink() or not linked.is_dir():
         return False

@@ -5,7 +5,7 @@ description: 从 NSError、Android JSON/Future 和阅读事件取错误码，判
 
 通过 ARSDKReader 接入时先查[统一错误与恢复](./sdk-reader.md#错误与恢复)。同一请求读取 `error.stage`、`error.code`、`error.retryable`、`error.recovery`，并等待 `terminal=true`。以下说明用于分步接口及旧版诊断。
 
-适用 **0.1.0-rc.2**。报告故障时，按来源记录失败阶段和实际修订，保留任务 ID 或请求 ID。
+适用 **1.0.0**。报告故障时，按来源记录失败阶段和实际修订，保留任务 ID 或请求 ID。
 
 <a id="read-errors"></a>
 

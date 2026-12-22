@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "product": "plugin",
-  "version": "1.0.0",
-  "publishedAt": 1797830287000,
-  "summary": "支持 Codex 和 Claude Code，可离线检查 iOS 和 Android 接入包。",
+  "version": "1.1.0",
+  "publishedAt": 1797907546000,
+  "summary": "新增联调 Key 取书配置检查，支持 iOS 和 Android SDK 1.2.0，保留 1.1.1 诊断。",
   "file": {
-    "name": "ark-toolkit-1.0.0.zip",
-    "bytes": 112416,
-    "sha256": "49dbe7890bcb1bd5f113594f8f80b458f52a1c54d3bc2b07f47798624978629c"
+    "name": "ark-toolkit-1.1.0.zip",
+    "bytes": 127060,
+    "sha256": "a54d2fdfa7257e7dcffca6da57ab41e6a4abdab26f3e38e0578d6b3d8f910585"
   },
   "skill": {
-    "name": "ark-ar-integration-aeeea4190fb8.zip",
-    "bytes": 109429,
-    "sha256": "aeeea4190fb872d8c05263494efbe5a040f56b9c89c02670129d772395bd3a4f"
+    "name": "ark-ar-integration-6282d523a485.zip",
+    "bytes": 124073,
+    "sha256": "6282d523a4852a1299726d4a2ff351886b9602d2762701eafec5d2bf3f51e3b6"
   }
 }

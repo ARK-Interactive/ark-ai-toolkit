@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import sys
 import time
+import zipfile
+import zlib
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
@@ -18,11 +20,17 @@ class Example(NamedTuple):
     local_expiry: bool
     license_before_download: bool
     reader: bool = False
+    book_trial: bool = False
 
 
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # 1.1.1 (example only) and 1.2.0 (protected books).
+    "78b3b05718e029fa48fcad4803d2384efa138064ccf8fb4742c0800af66d26f8": Example("ios", True, True, False, True),
+    "a62b31490f0080eeb25c6dfce878e8e926dedd6f2dbb0dec0388b3757dbf0e70": Example("android", True, True, False, True),
+    "a8efc48cdb6ba693e6396b1db1bc542d038f3616e98ec5c7fdf5a4060f6e60fc": Example("ios", True, True, False, True, True),
+    "07dcc297c9ab55430b6e58c9ce672c93aaa3ae218495f5384a34bb619719f27d": Example("android", True, True, False, True, True),
     # R-03, isolated 1.0.0 candidates, build 20261221.1. Keep historical profiles intact.
     "55479d8c14c8702b704d2b9ee7e188a185553f7db1c13be29a56b75af1165846": Example("ios", True, True, False, reader=True),
     "508b7e974a3aae99b0e70921136dbc29961789ea73705f238f23423d5c055a1e": Example("android", True, True, False, reader=True),
@@ -126,8 +134,77 @@ def example_key(folder, platform):
     return digest.hexdigest()
 
 
+# Stable host contract. A native rebuild additionally needs an independent
+# archive pin, even if the example code and version string are unchanged.
+TRIAL_HOSTS = {
+    "ios": "e3fec8bd3e2a4c0e60bf5c452f217a590874b6d499070f50fb9443b97fd3cb5e",
+    "android": "b057612134fe38121e4f40b63431ed0c1735c0fca15caf10a9b9dd404fdef167",
+}
+TRIAL_EXTRAS = {
+    "ios": ("ios/example/SDKExampleReporter.h", "ios/example/SDKExampleReporter.m"),
+    "android": tuple("android/example/src/com/example/arsdkhost/Example" + part + ".java"
+                     for part in ("HostActivity", "PlayerActivity", "Reporter")),
+}
+
+
+def trial_host(folder, platform):
+    names = ("example_setup.py", "example-config.json", *SAMPLE_FILES[platform], *TRIAL_EXTRAS[platform])
+    digest = hashlib.sha256()
+    for name in names:
+        digest.update(hashlib.sha256(read_file(package_path(folder, name))).digest())
+    return digest.hexdigest() == TRIAL_HOSTS[platform]
+
+
 def sample_profile(folder, platform):
-    return EXAMPLES.get(example_key(folder, platform))
+    profile = EXAMPLES.get(example_key(folder, platform))
+    if profile and profile.book_trial and not trial_host(folder, platform):
+        return None
+    return profile
+
+
+def pinned_profile(package, platform, archive, pin, version, profile):
+    # Check the original download on the same handle. Never extract files or
+    # accept path names from the archive, its manifest, or the host project.
+    if archive.is_symlink() or not archive.is_file() or package.is_symlink():
+        raise ValueError
+    names = profile_files(platform, profile is None or profile.reader, version) + ["SHA256SUMS"]
+    if profile is None or profile.book_trial:
+        names.append("sdk/ark-keys.json")
+        names.extend("sdk/ar-sdk/" + name for name in TRIAL_EXTRAS[platform])
+    with archive.open("rb") as stream:
+        if stream_digest(stream) != pin:
+            raise ValueError
+        with zipfile.ZipFile(stream) as original:
+            if len(set(original.namelist())) != len(original.infolist()):
+                raise ValueError
+            for name in names:
+                info = original.getinfo(name)
+                if info.file_size > 1024 * 1024 or info.flag_bits & 1:
+                    raise ValueError
+                with original.open(info) as member:
+                    if member.read(1024 * 1024 + 1) != read_file(package_path(package, name)):
+                        raise ValueError
+
+
+def trial_settings(package, profile, meta, source, staged, goal, issue):
+    runtime = meta.get("runtime")
+    license_path = package / "sdk/ark.license"
+    if (not profile or not profile.book_trial or meta.get("developmentMode") != "watermark"
+            or not isinstance(runtime, str) or "-shared-protected-v1-" not in runtime
+            or license_path.exists() or license_path.is_symlink()):
+        issue("trial_unsupported", "package", "请使用支持实书联调的开发版 SDK 和配套 Player。")
+    fields = {"mode", "captureProfile", "easyARLicense"}
+    if (source.get("mode") != "trial" or set(source) - fields
+            or source.get("captureProfile", "auto") not in ("auto", "tablet-mirror", "phone-rear")
+            or not isinstance(source.get("easyARLicense", ""), str)):
+        issue("trial_config", "config", "联调模式只接受 mode、captureProfile 和 easyARLicense。")
+        return
+    expected = dict(mode="trial", runtime=runtime, captureProfile=source.get("captureProfile", "auto"),
+                    easyARLicense=source.get("easyARLicense", ""))
+    if goal == "scan" and not expected["easyARLicense"].strip():
+        issue("license_required", "config", "扫码前补齐 EasyAR 许可。", "easyARLicense")
+    if staged is not None and staged != expected:
+        issue("stale_fields", "generated", "请核对模式和配套 Player，从干净副本重新生成工程。")
 
 
 def player_paths_match(player):
@@ -217,7 +294,7 @@ def check_settings(values, origin, platform, runtime, profile, goal, now, issue)
         issue("invalid_fields", origin, "按接入包模板核对缺失字段、类型和格式。", *invalid)
 
 
-def diagnose(package, platform, config, generated, goal, now):
+def diagnose(package, platform, config, generated, goal, now, archive=None, pin=None):
     issues = []
 
     def issue(code, source, action, *fields):
@@ -268,6 +345,16 @@ def diagnose(package, platform, config, generated, goal, now):
         profile = sample_profile(folder, platform)
     except (OSError, ValueError):
         profile = None
+    if archive is not None:
+        try:
+            pinned_profile(package, platform, archive, pin, version or "", profile)
+            if (not profile and meta.get("developmentMode") == "watermark"
+                    and isinstance(meta.get("runtime"), str) and "-shared-protected-v1-" in meta["runtime"]
+                    and trial_host(folder, platform)):
+                profile = Example(platform, True, True, False, True, True)
+        except (OSError, KeyError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
+            issue("receipt_mismatch", "archive", "请核对原始 ZIP、下载页提供的 SHA-256 和解包目录。")
+            return issues, None
     if not profile or profile.platform != platform:
         profile = None
         issue("unknown_example", "package", "无法匹配配套的示例、原生库和说明。核对交付回执及同包接口，保留本地改动。")
@@ -275,6 +362,14 @@ def diagnose(package, platform, config, generated, goal, now):
         return issues, profile
 
     source, staged = docs["config"], docs.get("generated")
+    for name, values in (("config", source), ("generated", staged)):
+        if values and ("trialKey" in values or any(isinstance(v, str) and re.search(r"ark_dev_[A-Za-z0-9_-]{43}", v)
+                                                  for v in values.values())):
+            issue("trial_key_in_file", name, "删除配置中的联调 Key，仅在示例运行时输入。")
+            return issues, profile
+    if "mode" in source or (staged is not None and "mode" in staged):
+        trial_settings(package, profile, meta, source, staged, goal, issue)
+        return issues, profile
     for name in ("config", "generated"):
         if name in docs:
             check_settings(docs[name], name, platform, meta.get("runtime"), profile, goal, now, issue)
@@ -381,10 +476,14 @@ def catalog_report(path, archive, as_json):
 def file_digest(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError
-    result = hashlib.sha256()
     with path.open("rb") as stream:
-        for data in iter(lambda: stream.read(1024 * 1024), b""):
-            result.update(data)
+        return stream_digest(stream)
+
+
+def stream_digest(stream):
+    result = hashlib.sha256()
+    for data in iter(lambda: stream.read(1024 * 1024), b""):
+        result.update(data)
     return result.hexdigest()
 
 
@@ -466,7 +565,7 @@ def review(args):
     def issue(code, source, action):
         issues.append(dict(code=code, source=source, fields=[], action=action))
 
-    if args.sha256:
+    if args.sha256 and not args.audit:
         scope = "receipt"
         limits = "仅比较归档与指定回执，未验证回执来源、安装或授权。"
         try:
@@ -491,7 +590,8 @@ def review(args):
         def inspect(root, origin):
             try:
                 manifest = inventory(root)
-                problems, profile = diagnose(root, platform, None, None, None, 0)
+                problems, profile = diagnose(root, platform, None, None, None, 0,
+                                             args.archive if origin == "package" else None, args.sha256)
                 if problems or not profile:
                     for problem in problems:
                         issues.append({**problem, "source": origin + "." + problem["source"]})
@@ -577,20 +677,25 @@ def main():
     parser.add_argument("--sha256", help="与 --archive 合用，核对我的交付所示的归档回执")
     args = parser.parse_args()
     if args.sha256 is not None:
-        if (not re.fullmatch("[a-f0-9]{64}", args.sha256) or not args.archive or any((
-                args.environment, args.audit, args.host, args.linked, args.previous, args.platform,
-                args.goal, args.package, args.config, args.generated, args.catalog, args.inspect, args.self_test))):
+        if (not re.fullmatch("[a-f0-9]{64}", args.sha256) or not args.archive
+                or args.environment or args.catalog or args.self_test):
             parser.error("invalid receipt mode")
-        return review(args)
+        if not args.package:
+            if any((args.audit, args.host, args.linked, args.previous, args.platform,
+                    args.goal, args.config, args.generated, args.inspect)):
+                parser.error("invalid receipt mode")
+            return review(args)
+    elif args.archive and not args.catalog:
+        parser.error("archive needs a receipt")
     if args.audit or args.environment or args.host or args.linked or args.previous:
         if (args.audit == args.environment or not args.platform or args.inspect or args.self_test or
-                args.goal or args.config or args.generated or args.catalog or args.archive or
+                args.goal or args.config or args.generated or args.catalog or
                 (args.environment and any((args.package, args.host, args.linked, args.previous))) or
                 (args.audit and not args.package)):
             parser.error("invalid review mode")
         return review(args)
     inputs = (args.package, args.platform, args.config, args.goal)
-    if args.catalog or args.archive:
+    if args.catalog:
         if not args.catalog or any(inputs) or args.generated or args.inspect or args.self_test:
             parser.error("catalog is independent")
         return catalog_report(args.catalog, args.archive, args.json)
@@ -604,16 +709,20 @@ def main():
     elif not all(inputs):
         parser.error("specify all inputs")
     try:
-        issues, profile = diagnose(args.package, args.platform, args.config, args.generated, args.goal, int(time.time()))
+        issues, profile = diagnose(args.package, args.platform, args.config, args.generated, args.goal, int(time.time()),
+                                   args.archive, args.sha256)
     except (OSError, ValueError, RecursionError):
         issues, profile = [{"code": "input_invalid", "source": "files", "fields": [], "action": "请核对文件状态。"}], None
     scope = "inspect" if args.inspect else ("compare" if args.generated else "preflight")
     if args.json:
         print(json.dumps({"schema": 1, "scope": scope, "platform": args.platform, "goal": args.goal,
-                          "example": profile._asdict() if profile else None, "limits": LIMITS, "issues": issues}))
+                          "example": {k: v for k, v in profile._asdict().items()
+                                      if k != "book_trial" or v} if profile else None, "limits": LIMITS, "issues": issues}))
     else:
         print({"inspect": "接入包核对", "compare": "配置比对", "preflight": "准备前核对"}[scope], "·", LIMITS)
         if profile:
+            if profile.book_trial:
+                print("实书联调", '配置 {"mode":"trial"}，运行示例后输入联调 Key。')
             print("书架接入", "可使用 ARSDKReader 或保留分步接口" if profile.reader else "使用 ARSDKReadingController 分步接口")
             print("示例能力", "可原位更新" if profile.update_config else "需重新准备",
                   "·", "支持本地到期" if profile.local_expiry else "不支持本地到期",

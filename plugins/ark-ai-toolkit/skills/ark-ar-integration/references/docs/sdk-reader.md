@@ -6,10 +6,22 @@ title: 从已有书架打开一本 AR 书
 
 通用 SDK 默认显示 `ARK TEST` 水印，开发无需授权文件。正式发布前按平台核对应用标识，将正式 `ark.license` 放入 iOS 主应用资源根目录或 Android 的 `src/main/assets/`。正式授权、EasyAR 许可、读者书权和数据上报分别管理。已交付的旧版按随包说明使用。
 
+## 开发联调
+
+还没部署分发服务，想在自己的 App 里试读？在 ARK Developer「我的下载」复制联调 Key。无需登记应用。同一账号的 iOS 和 Android 测试应用共用一个 Key。已接入自部署服务可跳过本节。
+
+想先运行随包示例？若该包的接入说明支持实书联调，使用 `{"mode":"trial"}` 作为私有配置，启动后输入 Key。默认按设备选择镜头，也可在配置中指定 `captureProfile` 为 `tablet-mirror` 或 `phone-rear`。示例只展示镜头匹配的实书。已有 App 可直接按以下步骤接入。
+
+1. **查书单**。用 Key 创建并保留 `ARSDKTrial`。iOS 调用 `[[ARSDKTrial alloc] initWithTrialKey:key]` 和 `listBooks:`，Android 调用 `new ARSDKTrial(key)` 和 `listBooks()`。每项的 `book` 是图书 ID，`version` 是版本。按 ID 选书，别用书名或列表下标。
+2. **选书**。`ark-orbit` 只用 `prepareExample` 校验示例图案，不启动相机。目标书未出现时，请联系 ARK 确认开放范围。实书需要支持 `bookClient` 的配套 SDK 和 Player。先核对书单中的 `captureProfile` 与实际镜头规格。两者不符时，提示切换设备或镜架，联调期不会因此开始。
+3. **点阅读**。参考下方两端的 `trialBook`，传入选中项的 `book` 和实际镜头规格。成功后在主线程把返回的客户端传给 `tap`，保存请求 ID。Reader 自动下载并打开。只下载可改用 `prepare`。宿主仍需处理相机权限和 EasyAR 许可。
+
+查书单不计时。首次成功取得阅读凭据后 90 天有效。联调每次开书都要联网，已校验的文件可复用。版本变化时，等旧请求结束，刷新书单再创建客户端。遇到 `accessDenied` 时核对账号、Key 和联调状态。Key 仅在开发构建中注入，勿提交或随正式 App 发布。重置后所有测试应用都要更新 Key 并重建实例。
+
 ## 从分步示例迁移
 
 1. 对照交付清单确认 SDK、Player、运行库和AR内容包来自匹配的构建。保留原工程供回退，在新目录运行同包示例。构建和制品完全相同，仅发布状态变化时无需重接。
-2. 登录后用当前账号的稳定匿名命名空间、短期凭据和书权策略创建客户端。传入实际镜头规格。示例里的 `standalone-test` 和静态令牌只供单账号联调。
+2. 使用联调 Key 时，直接使用 `bookClient` 返回的客户端。自部署时由宿主提供缓存命名空间、短期凭据和书权策略。示例里的 `standalone-test` 和静态令牌只供单账号测试。
 3. 等待旧操作结束，取消旧订阅。用原驱动、相机检查和回调创建 Reader，仅向它转发 Unity 事件和前后台状态。原 `prepareWithProgress`、`openBook`、取消或关闭分别替换为 `prepare`、`openPrepared`、`stop`。已有业务流程可直接用 `read`。底层控制器由 Reader 管理。
 4. 用返回的 `requestId` 过滤回调，再按 `action` 和 `terminal` 更新界面。换号先冻结旧账号访问、撤权并等待原操作结束。新账号重新创建客户端。拒绝相机后留在书架，允许后由用户重试。测试时依次验证退出、换号、旧回调、撤权和重新授权。
 
@@ -23,7 +35,7 @@ title: 从已有书架打开一本 AR 书
 | 取消下载或退出阅读 | `stop(requestId)` | 只影响该请求。`closeFailed` 时保留事件通道，使用原编号重试 |
 | 退出登录、换号或失去书权 | 停用旧的凭据与授权策略，再对原客户端调用 `revokeAccess(book)` | 等原请求的 `terminal=true` 再切换。没有活动请求时可直接切换 |
 
-每个账号、书籍和渠道使用各自的AR内容包客户端。令牌和是否允许离线由宿主提供。两端创建客户端时都要指定实际 `captureProfile`。安装镜架用 `tablet-mirror`，手机后摄用 `phone-rear`。运行库取同包的 `compatibility.json`。
+每个账号、书籍和渠道使用各自的AR内容包客户端。自部署时由宿主提供令牌并决定是否允许离线。两端创建客户端时都要指定实际 `captureProfile`。安装镜架用 `tablet-mirror`，手机后摄用 `phone-rear`。运行库取同包的 `compatibility.json`。
 
 保留同一个 reader，按整个应用生命周期转发前后台。不要因切到播放器界面而报后台。准备期间进后台会取消，阅读期间会退出。回到前台后由用户重新点阅读。相机、麦克风、音频焦点和应用导航仍由宿主管理，参见[权限说明](./sdk-permissions.md)。
 
@@ -36,6 +48,7 @@ title: 从已有书架打开一本 AR 书
 
 @interface ShelfActions : NSObject
 @property(nonatomic, strong) ARSDKReader *reader;
+@property(nonatomic, copy) NSString *runtime;
 @end
 
 @implementation ShelfActions
@@ -43,10 +56,16 @@ title: 从已有书架打开一本 AR 书
                          player:(id<ARSDKPlayerDriver>)player camera:(BOOL (^)(void))camera
                          report:(ARSDKReadingState)report {
     if ((self = [super init])) {
+        _runtime = [runtime copy];
         _reader = [[ARSDKReader alloc] initWithRuntime:runtime license:license
             driver:player cameraAllowed:camera report:report];
     }
     return self;
+}
+// 联调专用。回调在主线程，先确认仍是同一次选书，再调用 tap:。
+- (void)trialBook:(NSString *)bookID trial:(ARSDKTrial *)trial profile:(NSString *)profile
+       completion:(void (^)(ARSDKBookClient *, NSError *))done {
+    [trial bookClient:bookID runtime:_runtime captureProfile:profile completion:done];
 }
 - (void)foreground:(BOOL)active { [_reader setHostForeground:active]; }
 - (void)receiveUnityEvent:(NSDictionary *)event { [_reader receiveUnityEvent:event]; }
@@ -64,22 +83,36 @@ title: 从已有书架打开一本 AR 书
 宿主实现 `PlayerDriver`，示例驱动在 `ExampleSession.java`。使用与播放器同生命周期的对象。只有在请求已经终止且确实销毁播放器时才释放订阅。正常关书后继续保留它。
 
 ```java
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import com.bookboo.packages.ARSDKTrial;
 import com.bookboo.packages.ARSDKReader;
 import com.bookboo.packages.ARSDKReadingController;
 import com.bookboo.packages.BookPackageClient;
 import com.bookboo.packages.UnityPackageEvents;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.json.JSONObject;
 
 final class ShelfActions {
     final ARSDKReader reader;
+    private final String runtime;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private final AutoCloseable subscription;
 
     ShelfActions(String runtime, String license, ARSDKReadingController.PlayerDriver player,
                  BooleanSupplier camera, Consumer<JSONObject> report) {
+        this.runtime = runtime;
         reader = new ARSDKReader(runtime, license, player, camera, report);
         subscription = UnityPackageEvents.subscribe(reader::receiveUnityEvent);
+    }
+    // 联调专用。回到主线程后检查 error 和当前选书，再调用 tap。
+    void trialBook(Context context, ARSDKTrial trial, String bookId, String profile,
+                   BiConsumer<BookPackageClient, Throwable> done) {
+        trial.bookClient(context.getApplicationContext(), bookId, runtime, profile)
+             .whenComplete((client, error) -> main.post(() -> done.accept(client, error)));
     }
     void foreground(boolean active) { reader.setHostForeground(active); }
     String tap(BookPackageClient book) { return reader.read(book); }
@@ -160,7 +193,7 @@ final class ShelfActions {
 
 ## 按授权采集事件
 
-仅适用于包含 `ARSDKAnalytics` 的 SDK。阅读无需该组件。每个实例绑定当前账号的图书客户端、该端AR内容包修订摘要和经过核对的内容目录。请使用随AR内容包核对的识别目标到页面、活动到页面两份映射。无法确定活动时不要把识别结果当成播放或完成。
+仅适用于包含 `ARSDKAnalytics` 的 SDK。阅读无需该组件。每个实例绑定当前账号的图书客户端、该端AR内容包修订摘要和经过核对的内容目录。识别页可按下文自动匹配。自定义页面和活动使用已核对的映射。无法确定活动时不要把识别结果当成播放或完成。
 
 - 项目约定决定技术和内容两个用途能否开启，默认不收集。宿主确认本次授权后分别开启，未确认保持关闭。变更授权应立即传入完整状态。退出账号、换项目、换书或换修订时解除绑定，取消旧在途发送并清理旧副本。下一次打开时使用新实例。撤回时不影响读者书权和永久应用授权。
 - 在 Reader 主线程配置和取批。内部候选仅暂存于内存，不主动联网。每用途缓存最多 256 条，满时丢弃新样本并计数。取批时清理已满 24 小时的样本，最多返回 32 条。未确认的事件保留相同编号。仅在接收端确认后按用途及事件编号确认。不要在读书回调内写文件、发送或等待回复。
@@ -176,3 +209,45 @@ final class ShelfActions {
 | 解除绑定 | `reader.analytics = nil` | `reader.setAnalytics(null)` |
 
 目录格式不合法时 iOS 初始化返回 nil，Android 抛出 IllegalArgumentException。技术接入应独立处理配置错误并继续正常阅读。不要让采集初始化失败阻止调用 Reader。
+
+### 自动匹配识别页
+
+仅在接收端已核对双端清单、采用标准页面编号时使用。宿主从可信的接收配置取得本书、本平台的核准修订 `approvedRevision`。准备成功后，在示例的发送器创建处用下面一行替换手工创建 `metrics` 的代码。
+
+- iOS 用 `ARSDKAnalytics *metrics = [ARSDKAnalytics forReviewedPages:client revision:approvedRevision health:allowHealth content:allowContent];`
+- Android 用 `ARSDKAnalytics metrics = ARSDKAnalytics.forReviewedPages(client, approvedRevision, allowHealth, allowContent);`
+
+SDK 按实际准备好的版本匹配，包括离线回退。标准页面编号为 `p-` 加识别目标原始 UTF-8 字节的 SHA-256 小写十六进制前 20 位。新版仍需接收端核对目录。不要直接把下载结果中的修订当作核准值。
+
+未准备、修订不符或目标缺失、重复时返回 `nil` 或 `null`。此时跳过内容采集，继续阅读。若已单独获准采集运行事件，可按上表传实际修订、两份空映射并禁用内容用途。此入口不绑定活动，不会开启采集或发送。采集许可和用途凭据仍由宿主单独提供。
+
+### iOS 示例如何确认阅读事件送达
+
+示例默认只显示内容准备结果。下载回执能核对版本和字节数，阅读回执由获准的接收服务返回。只想试读时无需配置采集。
+
+如已有获准的接收服务，在 `SDKExampleHost.m` 的 `reporterForClient:revision:` 中使用当前修订的目录、应用策略和已获同意的用途。下列变量由宿主提供，`collectorOrigin` 是预先核准的 HTTPS 服务源地址，路径由示例固定为 `/v1/events`。
+
+    ARSDKAnalytics *metrics = [[ARSDKAnalytics alloc] initWithClient:client revision:revision
+        pages:pages activities:parents health:allowHealth content:allowContent];
+    if (!metrics) return nil;
+    SDKExampleReporter *sender = [[SDKExampleReporter alloc] initWithReader:_reading
+        metrics:metrics origin:collectorOrigin];
+    [sender updateHealthGrant:healthGrant contentGrant:contentGrant];
+    return sender;
+
+- 运行和内容分别使用后端下发的短期凭据。未同意的用途传 `nil`。联调 Key 只用于取书。请勿把凭据写入工程、日志或配置文件。
+- 在主线程操作。从回调调用 `flush` 后，示例在下一轮发送，核对接收条数、字节数和新增条数后才出队。接收服务需按事件编号去重。网络错误、超时或服务端故障最多重试三次，遇到拒收、无效回执或重试耗尽时暂停该用途，收到新凭据后再更新两项授权。
+- 撤回时立即更新授权，对应请求取消、队列清空。已送达的记录须由接收服务按约定处理。退出账号或切换上下文时先调用 `invalidate`。内存队列会随进程退出而丢失。
+
+### Android 示例如何确认阅读事件送达
+
+仅试读无需配置采集。需要核对阅读事件时，在 `ExampleSession.java` 的 `reporterFor` 中使用当前修订的目录、应用策略和获准的 HTTPS 接收服务源地址。宿主提供以下变量，发送器固定提交到 `/v1/events`。
+
+    ARSDKAnalytics metrics = new ARSDKAnalytics(client, revision, pages, parents, allowHealth, allowContent);
+    ExampleReporter sender = new ExampleReporter(metrics, collectorOrigin);
+    sender.updateGrants(healthGrant, contentGrant);
+    return sender;
+
+- 运行和内容分别使用后端发放的短期凭据，未同意的用途传 `null`。联调 Key 只用于取书。不要将凭据写进配置文件或日志。
+- 主线程调用 `flush()`，网络请求在后台执行。接收端应按事件编号去重。发送器核对条数、字节数和新增条数，网络故障、超时或服务端错误最多重试三次。拒收、回执异常或重试耗尽后暂停该用途。收到新凭据时用 `updateGrants` 更新两项授权。
+- 撤回时立即传入完整授权状态。对应队列清空，取消在途发送，已送达的记录须由接收服务按约定处理。退出账号、换书或换修订时调用 `stopReporting()`。队列只在进程内存中保留。

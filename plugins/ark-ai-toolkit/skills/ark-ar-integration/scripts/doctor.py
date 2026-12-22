@@ -26,6 +26,9 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # 1.2.1, native trial transport. Keep the 1.2.0 diagnostics below.
+    "b5028d94aea7dea03e001f23f547f1351bedd44fb5a74185d53d45651185f632": Example("ios", True, True, False, True, True),
+    "d3a0d69d1abbdbc26bec79441f05ef0123c9bafc86bd0addf4fc7306bbcbe3a3": Example("android", True, True, False, True, True),
     # 1.1.1 (example only) and 1.2.0 (protected books).
     "78b3b05718e029fa48fcad4803d2384efa138064ccf8fb4742c0800af66d26f8": Example("ios", True, True, False, True),
     "a62b31490f0080eeb25c6dfce878e8e926dedd6f2dbb0dec0388b3757dbf0e70": Example("android", True, True, False, True),

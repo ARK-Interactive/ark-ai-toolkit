@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "product": "cli",
-  "version": "1.1.0",
-  "publishedAt": 1797907730000,
-  "summary": "支持双端 SDK 1.2.0 接入检查、联调 Key 配置诊断，保留 1.1.1 诊断。",
+  "version": "1.1.1",
+  "publishedAt": 1797908828000,
+  "summary": "新增 SDK 1.2.1 原生联调入口的双端接入检查。",
   "file": {
-    "name": "ark-interactive-cli-1.1.0.tgz",
-    "bytes": 56152,
-    "sha256": "f99c57eee6fe96b02d84bd42bfb6320ee3962a82136e46681e39216add8ba058"
+    "name": "ark-interactive-cli-1.1.1.tgz",
+    "bytes": 56290,
+    "sha256": "bf975f69f240627b1e632ab7fcc67fab51dd56c3be6fb92b59548870ad226f37"
   }
 }

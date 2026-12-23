@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "product": "cli",
-  "version": "1.1.1",
-  "publishedAt": 1797908828000,
-  "summary": "新增 SDK 1.2.1 原生联调入口的双端接入检查。",
+  "version": "1.1.2",
+  "publishedAt": 1798020450000,
+  "summary": "支持 SDK 1.3.0 的示例诊断，修复 AR 内容包下载中断后的续传。",
   "file": {
-    "name": "ark-interactive-cli-1.1.1.tgz",
-    "bytes": 56290,
-    "sha256": "bf975f69f240627b1e632ab7fcc67fab51dd56c3be6fb92b59548870ad226f37"
+    "name": "ark-interactive-cli-1.1.2.tgz",
+    "bytes": 57296,
+    "sha256": "555201c0d10e44cea94d5167822dfb299af3e6c75d54aae37264fef3e3638cd8"
   }
 }

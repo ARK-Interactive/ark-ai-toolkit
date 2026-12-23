@@ -26,6 +26,9 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # 1.3.2, first-open calibration recovery.
+    "b852393094b1ac5e3ed80e3fe597a48c7f80ccf6dfd3d50f7c42de682555dbef": Example("ios", True, True, False, True, True),
+    "f53756a85e02313c6ddc985aac12d5e59705799721c5ccb769d04be4c32bef2d": Example("android", True, True, False, True, True),
     # 1.3.1, shared AOT metadata and calibration storage.
     "d09d6db4e5377faabf6af182ff26a47355cd5e0844ff21774a825eaeffa7deef": Example("ios", True, True, False, True, True),
     "effa85851b665621e716cc0dfc5c7c4b82d3cb14fe90695bab809c4787de457e": Example("android", True, True, False, True, True),
@@ -150,6 +153,10 @@ TRIAL_HOSTS = {
     "android": "b057612134fe38121e4f40b63431ed0c1735c0fca15caf10a9b9dd404fdef167",
 }
 TRIAL_HOSTS_BY_VERSION = {
+    "1.3.2": {
+        "ios": "2da8f55934d2d508f2bd2d3588ee714cbc77db2c2eb4ed78c950c8695826555d",
+        "android": "d0d5c59e1d51b1bcfe78bb9c62a3a2ff9815aebaa9392d4fc54b18a4292b53e6",
+    },
     "1.3.1": {
         "ios": "2da8f55934d2d508f2bd2d3588ee714cbc77db2c2eb4ed78c950c8695826555d",
         "android": "d0d5c59e1d51b1bcfe78bb9c62a3a2ff9815aebaa9392d4fc54b18a4292b53e6",

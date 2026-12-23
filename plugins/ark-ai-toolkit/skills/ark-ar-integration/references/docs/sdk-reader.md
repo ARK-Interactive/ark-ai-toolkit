@@ -138,6 +138,8 @@ final class ShelfActions {
 
 ## 错误与恢复
 
+首次打开图书时，如果正在等待声音校准或处理麦克风、保存提示，退出后可以重新准备同一版本。已校验的缓存会复用，未保存的校准可能需要重做。收到 `contentReady` 前，请勿把等待校准当作开书成功。实际加载失败仍按 `loadFailed` 处理，请保留缓存和失败记录。
+
 以下约定适用于带本说明的 SDK。保留已有的 `phase` 和 `reason`，处理分支请读 `error.code`。例如旧的 `cameraOrForeground` 可以分别得到 `cameraDenied` 或 `background`。iOS 的旧 `unauthorized` 也可能是宿主拒绝阅读，查看新字段可与服务返回的 401 区分。
 
 ```json

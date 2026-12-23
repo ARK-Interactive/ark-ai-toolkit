@@ -3,7 +3,7 @@ title: Unity 适配参考
 description: 为 UIKit 或 Android GameActivity 接上随包 Player，或对接自有 Player。
 ---
 
-本页适用于 **1.2.1**。先按 [App 接入](https://ark-developers.ark-interact-8171.chatgpt.site/docs/app-integration/)构建完整示例，再用下方步骤把 Player 接到现有 App。每个嵌入式 Player 使用一个阅读控制器。 [阅读生命周期](./sdk-events.md#reading-events)
+本页适用于 **1.3.0**。先按 [App 接入](https://ark-developers.ark-interact-8171.chatgpt.site/docs/app-integration/)构建完整示例，再用下方步骤把 Player 接到现有 App。每个嵌入式 Player 使用一个阅读控制器。 [阅读生命周期](./sdk-events.md#reading-events)
 
 <a id="ios"></a>
 

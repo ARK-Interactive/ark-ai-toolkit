@@ -8,12 +8,12 @@ title: 从已有书架打开一本 AR 书
 
 ## 开发联调
 
-还没部署分发服务，想在自己的 App 里试读？在 ARK Developer「我的下载」复制联调 Key。无需登记应用。同一账号的 iOS 和 Android 测试应用共用一个 Key。已接入自部署服务可跳过本节。
+还没部署分发服务，想在自己的 App 里试读？在 ARK Developer「开发联调」复制联调 Key。无需登记应用。同一账号的 iOS 和 Android 测试应用共用一个 Key。已接入自部署服务可跳过本节。
 
 想先运行随包示例？若该包的接入说明支持实书联调，使用 `{"mode":"trial"}` 作为私有配置，启动后输入 Key。默认按设备选择镜头，也可在配置中指定 `captureProfile` 为 `tablet-mirror` 或 `phone-rear`。示例只展示镜头匹配的实书。已有 App 可直接按以下步骤接入。
 
 1. **查书单**。用 Key 创建并保留 `ARSDKTrial`。iOS 调用 `[[ARSDKTrial alloc] initWithTrialKey:key]` 和 `listBooks:`，Android 调用 `new ARSDKTrial(key)` 和 `listBooks()`。每项的 `book` 是图书 ID，`version` 是版本。按 ID 选书，别用书名或列表下标。
-2. **选书**。`ark-orbit` 只用 `prepareExample` 校验示例图案，不启动相机。目标书未出现时，请联系 ARK 确认开放范围。实书需要支持 `bookClient` 的配套 SDK 和 Player。先核对书单中的 `captureProfile` 与实际镜头规格。两者不符时，提示切换设备或镜架，联调期不会因此开始。
+2. **选书**。`ark-orbit` 只用 `prepareExample` 校验示例图案，不启动相机。本账号已发布的图书会自动出现。找不到时，请在「AR 内容包」核对版本，在「开发联调」核对账号状态。实书需要支持 `bookClient` 的配套 SDK 和 Player。先核对书单中的 `captureProfile` 与实际镜头规格。两者不符时，提示切换设备或镜架，联调期不会因此开始。
 3. **点阅读**。参考下方两端的 `trialBook`，传入选中项的 `book` 和实际镜头规格。成功后在主线程把返回的客户端传给 `tap`，保存请求 ID。Reader 自动下载并打开。只下载可改用 `prepare`。宿主仍需处理相机权限和 EasyAR 许可。
 
 查书单不计时。首次成功取得阅读凭据后 90 天有效。联调每次开书都要联网，已校验的文件可复用。版本变化时，等旧请求结束，刷新书单再创建客户端。遇到 `accessDenied` 时核对账号、Key 和联调状态。Key 仅在开发构建中注入，勿提交或随正式 App 发布。重置后所有测试应用都要更新 Key 并重建实例。
@@ -184,6 +184,7 @@ final class ShelfActions {
 | `unityStartTimeout` | `player` | 是 | `checkPlayer` | 检查播放器启动与授权回调。 |
 | `openDispatchFailed` | `opening` | 是 | `checkPlayer` | 检查打开命令是否送达。 |
 | `loadTimeout` | `opening` | 是 | `retryOpen` | 等待读取会话释放，再重新打开。 |
+| `restartRequired` | `opening` | 否 | `restartApp` | 新脚本已下载，请完全退出 App 后重新打开。无需清除缓存或立即重试。 |
 | `loadFailed` | `opening` | 否 | `checkRelease` | 等待自动回退或释放，核对AR内容包与播放器。 |
 | `closeDispatchFailed` | `release` | 是 | `retryClose` | 用原请求 ID 再次停止。 |
 | `unityCloseFailed` | `release` | 是 | `retryClose` | 用原请求 ID 再次停止。 |

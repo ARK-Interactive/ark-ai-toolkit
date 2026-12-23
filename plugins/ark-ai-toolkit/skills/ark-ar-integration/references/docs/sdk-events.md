@@ -5,7 +5,7 @@ description: 阅读请求的状态顺序、终态、事件字段和AR内容包�
 
 使用 [ARSDKReader](./sdk-reader.md) 时，以 `requestId` 和 `action` 区分事件。`enrollmentWaiting` 是等待录入，`microphoneDenied` 和 `microphoneUnavailable` 分别表示没有权限和设备暂不可用。录入中的事件仍可能是非终态。
 
-适用 **1.2.1**。iOS 和 Android 的阅读控制器使用相同的事件字段，两端准备AR内容包的结果结构各自定义。
+适用 **1.3.0**。iOS 和 Android 的阅读控制器使用相同的事件字段，两端准备AR内容包的结果结构各自定义。
 
 <a id="reading-events"></a>
 

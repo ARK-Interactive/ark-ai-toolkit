@@ -26,6 +26,9 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # 1.3.0, paired HybridCLR Player and platform-specific example.
+    "e6d4d4717579797b8ad5b728bfb1fceded44ff0a7dfd26eb661be27c115ddc91": Example("ios", True, True, False, True, True),
+    "23574c32ee4c5006506aa3373140b780d0e62523eebdadd3b7bad61f1edc2ec2": Example("android", True, True, False, True, True),
     # 1.2.1, native trial transport. Keep the 1.2.0 diagnostics below.
     "b5028d94aea7dea03e001f23f547f1351bedd44fb5a74185d53d45651185f632": Example("ios", True, True, False, True, True),
     "d3a0d69d1abbdbc26bec79441f05ef0123c9bafc86bd0addf4fc7306bbcbe3a3": Example("android", True, True, False, True, True),
@@ -143,6 +146,12 @@ TRIAL_HOSTS = {
     "ios": "e3fec8bd3e2a4c0e60bf5c452f217a590874b6d499070f50fb9443b97fd3cb5e",
     "android": "b057612134fe38121e4f40b63431ed0c1735c0fca15caf10a9b9dd404fdef167",
 }
+TRIAL_HOSTS_BY_VERSION = {
+    "1.3.0": {
+        "ios": "e0cdbccd8ab54371ea03e04f378441fa2aaafd1a386861139e5d1348b27454c3",
+        "android": "0ef4738f16e4eed052e6f3c897ca00631681a7c6712bc6e65a91659c615d6009",
+    },
+}
 TRIAL_EXTRAS = {
     "ios": ("ios/example/SDKExampleReporter.h", "ios/example/SDKExampleReporter.m"),
     "android": tuple("android/example/src/com/example/arsdkhost/Example" + part + ".java"
@@ -155,7 +164,8 @@ def trial_host(folder, platform):
     digest = hashlib.sha256()
     for name in names:
         digest.update(hashlib.sha256(read_file(package_path(folder, name))).digest())
-    return digest.hexdigest() == TRIAL_HOSTS[platform]
+    version = read_file(package_path(folder, "VERSION")).decode().strip()
+    return digest.hexdigest() == TRIAL_HOSTS_BY_VERSION.get(version, TRIAL_HOSTS)[platform]
 
 
 def sample_profile(folder, platform):

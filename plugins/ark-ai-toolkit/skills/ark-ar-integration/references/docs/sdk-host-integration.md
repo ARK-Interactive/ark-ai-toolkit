@@ -3,7 +3,7 @@ title: 宿主代码示例
 description: 在现有 App 中接入AR内容包准备、AR 阅读请求、关闭和终态处理。
 ---
 
-适用 **1.3.0**。如果还没有可运行的 App，先从 [App 接入](https://ark-developers.ark-interact-8171.chatgpt.site/docs/app-integration/)构建随包的完整宿主。这里的代码演示如何给已有账号、书架和导航的 App 接线。
+适用 **1.3.1**。如果还没有可运行的 App，先从 [App 接入](https://ark-developers.ark-interact-8171.chatgpt.site/docs/app-integration/)构建随包的完整宿主。这里的代码演示如何给已有账号、书架和导航的 App 接线。
 
 已带 `ARSDKReader` 的 SDK 可以直接[从书架发起阅读](./sdk-reader.md)。下方 ReadingHooks 演示分步接入。保留一种方式即可，同一播放器不能同时绑定两个控制器。
 

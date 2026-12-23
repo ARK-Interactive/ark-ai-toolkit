@@ -1,9 +1,9 @@
 ---
 title: Android SDK API
-description: 1.3.0 Java 方法签名、Future、JSON 结构、线程与 Unity 适配。
+description: 1.3.1 Java 方法签名、Future、JSON 结构、线程与 Unity 适配。
 ---
 
-**制品** `ar-distribution-sdk-1.3.0.aar` · **包名** `com.bookboo.packages` · **平台** Android API 26+ arm64-v8a 真机
+**制品** `ar-distribution-sdk-1.3.1.aar` · **包名** `com.bookboo.packages` · **平台** Android API 26+ arm64-v8a 真机
 
 | 类型 | 用途 |
 | --- | --- |

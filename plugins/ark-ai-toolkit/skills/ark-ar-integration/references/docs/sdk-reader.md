@@ -213,6 +213,20 @@ final class ShelfActions {
 
 目录格式不合法时 iOS 初始化返回 nil，Android 抛出 IllegalArgumentException。技术接入应独立处理配置错误并继续正常阅读。不要让采集初始化失败阻止调用 Reader。
 
+### 怎样确认采集已接通
+
+平台为新采集配置默认开启运行和内容两项。登记应用、输入联调 Key 或下载内容包，均不能单独证明数据已经送达。已发布的 1.3.2 示例仍需宿主接线。下述自动领取流程仅适用于新版示例源码和已接通的联调分区。
+
+**开发联调**　先在 Developer「我的应用」登记实际 Bundle ID 或包名，用原有联调 Key 查询书单。示例中的「共享运行状态」和「共享阅读互动」可分别选择，均不影响试读。希望核对首次开书时，先选择用途，再准备内容包。更换账号会清空选择。
+
+自己的 App 直接复用已有的两项同意状态。准备好图书后，按当前修订创建观察器，调用 iOS 的 `startWithProvider:health:content:` 或 Android 的 `startWithProvider`。回调按用途调用现有 ARSDKTrial 实例的 `collectionGrant`，传入本机应用标识。示例已包含首次领取、续领和停发逻辑。无需申请或保存采集 Key。用途发生变化时立即关闭旧发送器，按当前选择重新创建。
+
+服务端只接受已登记、同账号同平台且在联调有效期内的应用。平台开关、应用授权和宿主同意均有效才会发送。领取失败时可继续阅读，未获准期间的事件不会补采。正式应用走正式应用授权，不能携带联调 Key 上线。
+
+创建采集实例时，按应用配置填写 `allowHealth` 与 `allowContent`。这两项决定该实例可以采集的范围。某项初始化为关闭后，只补发短期凭据无法打开它。配置改变时先停止原实例，再按新范围创建。宿主应在相应用途获准后提供短期凭据，撤权时立即停发。
+
+首次接入时在同一应用和接收时段核对运行事件与图书打开、关闭事件。运行事件按平台和 SDK 构建核对，内容事件还需核对图书及修订。队列为空也可能是没有生成事件，需以接收端记录为准。
+
 ### 自动匹配识别页
 
 仅在接收端已核对双端清单、采用标准页面编号时使用。宿主从可信的接收配置取得本书、本平台的核准修订 `approvedRevision`。准备成功后，在示例的发送器创建处用下面一行替换手工创建 `metrics` 的代码。
@@ -228,7 +242,7 @@ SDK 按实际准备好的版本匹配，包括离线回退。标准页面编号�
 
 示例默认只显示内容准备结果。下载回执能核对版本和字节数，阅读回执由获准的接收服务返回。只想试读时无需配置采集。
 
-如已有获准的接收服务，在 `SDKExampleHost.m` 的 `reporterForClient:revision:` 中使用当前修订的目录、应用策略和已获同意的用途。下列变量由宿主提供，`collectorOrigin` 是预先核准的 HTTPS 服务源地址，路径由示例固定为 `/v1/events`。
+如需自行对接获准的接收服务，在 `SDKExampleHost.m` 的 `reporterForClient:revision:` 中使用当前修订的目录、应用策略和已获同意的用途。下列变量由宿主提供，`collectorOrigin` 是预先核准的 HTTPS 服务源地址，路径由示例固定为 `/v1/events`。
 
     ARSDKAnalytics *metrics = [[ARSDKAnalytics alloc] initWithClient:client revision:revision
         pages:pages activities:parents health:allowHealth content:allowContent];
@@ -238,19 +252,19 @@ SDK 按实际准备好的版本匹配，包括离线回退。标准页面编号�
     [sender updateHealthGrant:healthGrant contentGrant:contentGrant];
     return sender;
 
-- 运行和内容分别使用后端下发的短期凭据。未同意的用途传 `nil`。联调 Key 只用于取书。请勿把凭据写入工程、日志或配置文件。
+- 运行和内容分别使用后端下发的短期凭据。未同意的用途传 `nil`。不要将联调 Key 作为事件凭据。请勿把凭据写入工程、日志或配置文件。
 - 在主线程操作。从回调调用 `flush` 后，示例在下一轮发送，核对接收条数、字节数和新增条数后才出队。接收服务需按事件编号去重。网络错误、超时或服务端故障最多重试三次，遇到拒收、无效回执或重试耗尽时暂停该用途，收到新凭据后再更新两项授权。
 - 撤回时立即更新授权，对应请求取消、队列清空。已送达的记录须由接收服务按约定处理。退出账号或切换上下文时先调用 `invalidate`。内存队列会随进程退出而丢失。
 
 ### Android 示例如何确认阅读事件送达
 
-仅试读无需配置采集。需要核对阅读事件时，在 `ExampleSession.java` 的 `reporterFor` 中使用当前修订的目录、应用策略和获准的 HTTPS 接收服务源地址。宿主提供以下变量，发送器固定提交到 `/v1/events`。
+仅试读无需配置采集。如需自行对接接收服务，在 `ExampleSession.java` 的 `attachReporting` 中使用当前修订的目录、应用策略和获准的 HTTPS 接收服务源地址。宿主提供以下变量，发送器固定提交到 `/v1/events`。
 
     ARSDKAnalytics metrics = new ARSDKAnalytics(client, revision, pages, parents, allowHealth, allowContent);
     ExampleReporter sender = new ExampleReporter(metrics, collectorOrigin);
     sender.updateGrants(healthGrant, contentGrant);
     return sender;
 
-- 运行和内容分别使用后端发放的短期凭据，未同意的用途传 `null`。联调 Key 只用于取书。不要将凭据写进配置文件或日志。
+- 运行和内容分别使用后端发放的短期凭据，未同意的用途传 `null`。不要将联调 Key 作为事件凭据。不要将凭据写进配置文件或日志。
 - 主线程调用 `flush()`，网络请求在后台执行。接收端应按事件编号去重。发送器核对条数、字节数和新增条数，网络故障、超时或服务端错误最多重试三次。拒收、回执异常或重试耗尽后暂停该用途。收到新凭据时用 `updateGrants` 更新两项授权。
 - 撤回时立即传入完整授权状态。对应队列清空，取消在途发送，已送达的记录须由接收服务按约定处理。退出账号、换书或换修订时调用 `stopReporting()`。队列只在进程内存中保留。

@@ -26,6 +26,9 @@ class Example(NamedTuple):
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # 1.3.3, trial analytics session integration.
+    "ec0723e8927fadfab9e1891192e0e01965d8bfdce3226da3c02d3274c3b0d759": Example("ios", True, True, False, True, True),
+    "a2566838c4588b0a769915bc790bb9a556ebd361b5f8d1b490677a47855ed806": Example("android", True, True, False, True, True),
     # 1.3.2, first-open calibration recovery.
     "b852393094b1ac5e3ed80e3fe597a48c7f80ccf6dfd3d50f7c42de682555dbef": Example("ios", True, True, False, True, True),
     "f53756a85e02313c6ddc985aac12d5e59705799721c5ccb769d04be4c32bef2d": Example("android", True, True, False, True, True),
@@ -153,6 +156,10 @@ TRIAL_HOSTS = {
     "android": "b057612134fe38121e4f40b63431ed0c1735c0fca15caf10a9b9dd404fdef167",
 }
 TRIAL_HOSTS_BY_VERSION = {
+    "1.3.3": {
+        "ios": "0b14592a8dd066590fd6d4ca081d2efc07e8ff534bcd74ab178b0c22c2e29259",
+        "android": "fc8b2e1e9e9516bca5da950c0416041b9dc4271d4c758259def7f5d02bdb46c8",
+    },
     "1.3.2": {
         "ios": "2da8f55934d2d508f2bd2d3588ee714cbc77db2c2eb4ed78c950c8695826555d",
         "android": "d0d5c59e1d51b1bcfe78bb9c62a3a2ff9815aebaa9392d4fc54b18a4292b53e6",

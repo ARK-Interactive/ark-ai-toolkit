@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "product": "cli",
-  "version": "1.1.5",
-  "publishedAt": 1798050756000,
-  "summary": "支持双端 SDK 1.3.3 的接入检查，保留旧版诊断。",
+  "version": "1.2.0",
+  "publishedAt": 1798192939000,
+  "summary": "支持双端 SDK 1.4.0 的接入检查，保留旧版诊断。",
   "file": {
-    "name": "ark-interactive-cli-1.1.5.tgz",
-    "bytes": 57930,
-    "sha256": "adee95b43f3fd08512a05938c021b8db7c9a213dec6d0aaac9ce3ad8f0219b30"
+    "name": "ark-interactive-cli-1.2.0.tgz",
+    "bytes": 59517,
+    "sha256": "a25b4f061181e7e69745e2c21581b95e34346f2f2dac41974ff1c60448f6cb1d"
   }
 }

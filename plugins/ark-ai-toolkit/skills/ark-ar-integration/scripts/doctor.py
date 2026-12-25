@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -21,11 +22,15 @@ class Example(NamedTuple):
     license_before_download: bool
     reader: bool = False
     book_trial: bool = False
+    book_source: bool = False
 
 
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
 EXAMPLES = {
+    # 1.4.0, shared reader calls across trial and self-hosted distribution.
+    "531db30d33d9f87160207b29c45e54de35b4d90ca3959168ef5abc5a2a2b432e": Example("ios", True, True, False, True, True, True),
+    "844737b23828dc2819c025008a50159a3d5a120dc0ba003208bdaf959b53d64b": Example("android", True, True, False, True, True, True),
     # 1.3.3, trial analytics session integration.
     "ec0723e8927fadfab9e1891192e0e01965d8bfdce3226da3c02d3274c3b0d759": Example("ios", True, True, False, True, True),
     "a2566838c4588b0a769915bc790bb9a556ebd361b5f8d1b490677a47855ed806": Example("android", True, True, False, True, True),
@@ -88,8 +93,13 @@ def unique_object(pairs):
     return result
 
 
-def read_file(path):
-    if not path.is_file() or path.stat().st_size > 1024 * 1024:
+def file_limit(name):
+    # Only reviewed native artifacts may exceed the text input bound.
+    return (16 if name.endswith((".a", ".aar")) or name == "classes.jar" else 1) * 1024 * 1024
+
+
+def read_file(path, limit=1024 * 1024):
+    if not path.is_file() or path.stat().st_size > limit:
         raise ValueError
     return path.read_bytes()
 
@@ -145,7 +155,7 @@ def example_key(folder, platform):
     digest = hashlib.sha256()
     version = read_file(package_path(package, "sdk/ar-sdk/VERSION")).decode().strip()
     for name in profile_files(platform, reader, version):
-        digest.update(hashlib.sha256(read_file(package_path(package, name))).digest())
+        digest.update(hashlib.sha256(read_file(package_path(package, name), file_limit(name))).digest())
     return digest.hexdigest()
 
 
@@ -180,17 +190,68 @@ TRIAL_EXTRAS = {
 }
 
 
-def trial_host(folder, platform):
+# Reviewed unified hosts. A fingerprint never substitutes for an independent
+# download receipt and the corresponding native interface and reader guide.
+SOURCE_HOSTS = {
+    "ios": "058d45d58440882bbcdc7b7d795bfa47f02c4ee859681a681b90acc176b1b51a",
+    "android": "e1408d5329a91d7046e63aef91bd0b420494cbf3649eaccb44bf879de167b73c",
+}
+
+
+def host_digest(folder, platform):
     names = ("example_setup.py", "example-config.json", *SAMPLE_FILES[platform], *TRIAL_EXTRAS[platform])
     digest = hashlib.sha256()
     for name in names:
         digest.update(hashlib.sha256(read_file(package_path(folder, name))).digest())
+    return digest.hexdigest()
+
+
+def trial_host(folder, platform):
     version = read_file(package_path(folder, "VERSION")).decode().strip()
-    return digest.hexdigest() == TRIAL_HOSTS_BY_VERSION.get(version, TRIAL_HOSTS)[platform]
+    return host_digest(folder, platform) == TRIAL_HOSTS_BY_VERSION.get(version, TRIAL_HOSTS)[platform]
+
+
+def member(archive, name):
+    info = archive.getinfo(name)
+    if info.file_size > file_limit(name) or info.flag_bits & 1 or archive.namelist().count(name) != 1:
+        raise ValueError
+    return archive.read(info)
+
+
+def source_matches(package, platform, version):
+    def read(path):
+        return read_file(package_path(package, path), file_limit(path))
+
+    guide = read("sdk/ar-sdk/READER.md")
+    if not all(token in guide for token in (b"ARSDKBookSource", b"resolveBook", b"bookClient")):
+        return False
+    marker = ("ARK-SDK/" + platform + "/" + version).encode()
+    if platform == "ios":
+        base = "sdk/artifacts/ios/ARDistributionSDK.xcframework/ios-arm64/"
+        header = read(base + "Headers/ARSDKReader.h")
+        binary = read(base + "libARDistributionSDK.a")
+        return (all(name in header for name in (b"@protocol ARSDKBookSource", b"ARSDKTrial : NSObject <ARSDKBookSource>",
+                                                b"ARSDKDistribution : NSObject <ARSDKBookSource>"))
+                and all(name in binary for name in (marker + b"\0", b"_OBJC_CLASS_$_ARSDKDistribution",
+                        b"_OBJC_CLASS_$_ARSDKTrial", b"requestReader:runtime:profile:expected:reply:",
+                        b"bookClient:runtime:captureProfile:completion:")))
+    path = next(n for n in profile_files(platform, True, version) if n.endswith(".aar"))
+    with zipfile.ZipFile(io.BytesIO(read(path))) as aar:
+        with zipfile.ZipFile(io.BytesIO(member(aar, "classes.jar"))) as jar:
+            prefix = "com/bookboo/packages/"
+            api = member(jar, prefix + "ARSDKBookSource.class")
+            trial = member(jar, prefix + "ARSDKTrial.class")
+            identity = member(jar, prefix + "ArkBuild.class")
+            return (b"\x01" + len(marker).to_bytes(2, "big") + marker in identity
+                    and b"captureProfile" in member(jar, prefix + "ARSDKTrial$ReaderAccess.class")
+                    and b"distribution" in api and b"bookClient" in api
+                    and b"com/bookboo/packages/ARSDKBookSource" in trial and b"bookClient" in trial)
 
 
 def sample_profile(folder, platform):
     profile = EXAMPLES.get(example_key(folder, platform))
+    if profile and profile.book_source:
+        return profile if host_digest(folder, platform) == SOURCE_HOSTS[platform] else None
     if profile and profile.book_trial and not trial_host(folder, platform):
         return None
     return profile
@@ -213,10 +274,10 @@ def pinned_profile(package, platform, archive, pin, version, profile):
                 raise ValueError
             for name in names:
                 info = original.getinfo(name)
-                if info.file_size > 1024 * 1024 or info.flag_bits & 1:
+                if info.file_size > file_limit(name) or info.flag_bits & 1:
                     raise ValueError
                 with original.open(info) as member:
-                    if member.read(1024 * 1024 + 1) != read_file(package_path(package, name)):
+                    if member.read(file_limit(name) + 1) != read_file(package_path(package, name), file_limit(name)):
                         raise ValueError
 
 
@@ -389,6 +450,16 @@ def diagnose(package, platform, config, generated, goal, now, archive=None, pin=
         except (OSError, KeyError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
             issue("receipt_mismatch", "archive", "请核对原始 ZIP、下载页提供的 SHA-256 和解包目录。")
             return issues, None
+    if archive is not None and not profile and not issues and meta.get("developmentMode") == "watermark" and (
+            isinstance(meta.get("runtime"), str) and "-shared-protected-v1-" in meta["runtime"]):
+        try:
+            if host_digest(folder, platform) == SOURCE_HOSTS[platform]:
+                if not source_matches(package, platform, version):
+                    raise ValueError
+                profile = Example(platform, True, True, False, True, True, True)
+        except (OSError, KeyError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
+            issue("book_source_mismatch", "package", "示例、阅读指南与原生库不匹配。请将同一构建的完整接入包解压到新目录，重新生成示例并核对实际链接的库。")
+            return issues, None
     if not profile or profile.platform != platform:
         profile = None
         issue("unknown_example", "package", "无法匹配配套的示例、原生库和说明。核对交付回执及同包接口，保留本地改动。")
@@ -397,10 +468,12 @@ def diagnose(package, platform, config, generated, goal, now, archive=None, pin=
 
     source, staged = docs["config"], docs.get("generated")
     for name, values in (("config", source), ("generated", staged)):
-        if values and ("trialKey" in values or any(isinstance(v, str) and re.search(r"ark_dev_[A-Za-z0-9_-]{43}", v)
-                                                  for v in values.values())):
+        if values and ("trialKey" in values or re.search(r"ark_dev_[A-Za-z0-9_-]{43}", json.dumps(values))):
             issue("trial_key_in_file", name, "删除配置中的联调 Key，仅在示例运行时输入。")
             return issues, profile
+    if "mode" not in source and staged is not None and staged.get("mode") == "trial":
+        issue("stale_fields", "generated", "工程仍使用联调模式。请在新目录用自部署配置重新生成示例。", "mode")
+        return issues, profile
     if "mode" in source or (staged is not None and "mode" in staged):
         trial_settings(package, profile, meta, source, staged, goal, issue)
         return issues, profile
@@ -640,6 +713,8 @@ def review(args):
         if current:
             manifest, profile, meta = current
             checks["interface"] = "reader" if profile.reader else "controller"
+            if profile.book_source:
+                checks["book_source"] = True
             if args.host:
                 try:
                     result = host_floor(args.host, platform, meta)
@@ -751,10 +826,12 @@ def main():
     if args.json:
         print(json.dumps({"schema": 1, "scope": scope, "platform": args.platform, "goal": args.goal,
                           "example": {k: v for k, v in profile._asdict().items()
-                                      if k != "book_trial" or v} if profile else None, "limits": LIMITS, "issues": issues}))
+                                      if k not in ("book_trial", "book_source") or v} if profile else None, "limits": LIMITS, "issues": issues}))
     else:
         print({"inspect": "接入包核对", "compare": "配置比对", "preflight": "准备前核对"}[scope], "·", LIMITS)
         if profile:
+            if profile.book_source:
+                print("统一接入", "联调使用 ARSDKTrial，自部署使用宿主授权。均通过 ARSDKBookSource 获取客户端，再交给 Reader。")
             if profile.book_trial:
                 print("实书联调", '配置 {"mode":"trial"}，运行示例后输入联调 Key。')
             print("书架接入", "可使用 ARSDKReader 或保留分步接口" if profile.reader else "使用 ARSDKReadingController 分步接口")

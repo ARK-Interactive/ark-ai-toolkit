@@ -14,9 +14,23 @@ title: 从已有书架打开一本 AR 书
 
 1. **查书单**。用 Key 创建并保留 `ARSDKTrial`。iOS 调用 `[[ARSDKTrial alloc] initWithTrialKey:key]` 和 `listBooks:`，Android 调用 `new ARSDKTrial(key)` 和 `listBooks()`。每项的 `book` 是图书 ID，`version` 是版本。按 ID 选书，别用书名或列表下标。
 2. **选书**。`ark-orbit` 只用 `prepareExample` 校验示例图案，不启动相机。本账号已发布的图书会自动出现。找不到时，请在「AR 内容包」核对版本，在「开发联调」核对账号状态。实书需要支持 `bookClient` 的配套 SDK 和 Player。先核对书单中的 `captureProfile` 与实际镜头规格。两者不符时，提示切换设备或镜架，联调期不会因此开始。
-3. **点阅读**。参考下方两端的 `trialBook`，传入选中项的 `book` 和实际镜头规格。成功后在主线程把返回的客户端传给 `tap`，保存请求 ID。Reader 自动下载并打开。只下载可改用 `prepare`。宿主仍需处理相机权限和 EasyAR 许可。
+3. **点阅读**。将 `ARSDKTrial` 作为 `ARSDKBookSource` 传给下方的 `resolveBook`，传入选中项的 `book` 和实际镜头规格。成功后在主线程把返回的客户端传给 `tap`，保存请求 ID。Reader 自动下载并打开。只下载可改用 `prepare`。宿主仍需处理相机权限和 EasyAR 许可。
 
 查书单不计时。首次成功取得阅读凭据后 90 天有效。联调每次开书都要联网，已校验的文件可复用。版本变化时，等旧请求结束，刷新书单再创建客户端。遇到 `accessDenied` 时核对账号、Key 和联调状态。Key 仅在开发构建中注入，勿提交或随正式 App 发布。重置后所有测试应用都要更新 Key 并重建实例。
+
+## 从开发联调切换到自部署
+
+以下接口适用于提供 `ARSDKBookSource` 的 SDK。书架按 Book ID 调用 `resolveBook`，再把客户端交给同一个 Reader。下载进度、更新、打开、退出和中断恢复共用原有调用。书架数据由宿主提供，联调时可用 `listBooks` 获取测试目录。自部署时沿用自己的书目和购买记录。
+
+| 配置位置 | 开发联调 | 自部署 |
+|---|---|---|
+| iOS 的 `id<ARSDKBookSource>` | 传入已创建的 `ARSDKTrial` | 创建 `ARSDKDistribution`，参考 `SDKExampleHost.m` |
+| Android 的 `ARSDKBookSource` | 传入已创建的 `ARSDKTrial` | 用带镜头规格的 `BookPackageConfiguration` 调用 `ARSDKBookSource.distribution(config)`，参考 `ExampleSession.java` |
+| 连接与书权 | SDK 使用联调会话，开书需联网 | 提供阅读网关地址、对象下载源、partner、project、environment、channel 和实际镜头规格。由宿主按当前读者提供短期令牌和逐书授权，明确离线权限 |
+
+缓存命名空间使用当前读者独有的稳定标识，避免包含手机号、令牌等敏感信息。`trial-` 加 64 位小写十六进制是联调保留值。正式环境使用独立命名空间，禁止复用测试缓存目录中的密钥或导入联调会话。不得将服务端分发密钥放入 App。
+
+在主线程切换账号或环境。先调用示例中的 `cancelSelection` 停止接收旧选书结果，令旧书权回调拒绝访问，对活动客户端调用 `revokeAccess` 并等待终止回调。释放旧客户端和连接对象，Android 调用 `close()`。用新配置创建来源后再选书。已发出的异步选书请求可能稍后返回，下面用序号丢弃过期结果。切换不需要重新创建播放器。
 
 ## 从分步示例迁移
 
@@ -49,6 +63,7 @@ title: 从已有书架打开一本 AR 书
 @interface ShelfActions : NSObject
 @property(nonatomic, strong) ARSDKReader *reader;
 @property(nonatomic, copy) NSString *runtime;
+@property(nonatomic) NSUInteger selection;
 @end
 
 @implementation ShelfActions
@@ -62,10 +77,13 @@ title: 从已有书架打开一本 AR 书
     }
     return self;
 }
-// 联调专用。回调在主线程，先确认仍是同一次选书，再调用 tap:。
-- (void)trialBook:(NSString *)bookID trial:(ARSDKTrial *)trial profile:(NSString *)profile
-       completion:(void (^)(ARSDKBookClient *, NSError *))done {
-    [trial bookClient:bookID runtime:_runtime captureProfile:profile completion:done];
+- (void)cancelSelection { ++_selection; }
+- (void)resolveBook:(NSString *)bookID source:(id<ARSDKBookSource>)source profile:(NSString *)profile
+         completion:(void (^)(ARSDKBookClient *, NSError *))done {
+    NSUInteger current = ++_selection;
+    [source bookClient:bookID runtime:_runtime captureProfile:profile completion:^(ARSDKBookClient *book, NSError *error) {
+        if (current == self.selection) done(book, error);
+    }];
 }
 - (void)foreground:(BOOL)active { [_reader setHostForeground:active]; }
 - (void)receiveUnityEvent:(NSDictionary *)event { [_reader receiveUnityEvent:event]; }
@@ -86,7 +104,7 @@ title: 从已有书架打开一本 AR 书
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
-import com.bookboo.packages.ARSDKTrial;
+import com.bookboo.packages.ARSDKBookSource;
 import com.bookboo.packages.ARSDKReader;
 import com.bookboo.packages.ARSDKReadingController;
 import com.bookboo.packages.BookPackageClient;
@@ -108,11 +126,16 @@ final class ShelfActions {
         reader = new ARSDKReader(runtime, license, player, camera, report);
         subscription = UnityPackageEvents.subscribe(reader::receiveUnityEvent);
     }
-    // 联调专用。回到主线程后检查 error 和当前选书，再调用 tap。
-    void trialBook(Context context, ARSDKTrial trial, String bookId, String profile,
-                   BiConsumer<BookPackageClient, Throwable> done) {
-        trial.bookClient(context.getApplicationContext(), bookId, runtime, profile)
-             .whenComplete((client, error) -> main.post(() -> done.accept(client, error)));
+    private long selection;
+    void cancelSelection() { ++selection; }
+    void resolveBook(Context context, ARSDKBookSource source, String bookId, String profile,
+                     BiConsumer<BookPackageClient, Throwable> done) {
+        long current = ++selection;
+        source.bookClient(context.getApplicationContext(), bookId, runtime, profile)
+              .whenComplete((client, error) -> main.post(() -> {
+                  if (current == selection) done.accept(client, error);
+                  else if (client != null) client.close();
+              }));
     }
     void foreground(boolean active) { reader.setHostForeground(active); }
     String tap(BookPackageClient book) { return reader.read(book); }
@@ -215,7 +238,7 @@ final class ShelfActions {
 
 ### 怎样确认采集已接通
 
-平台为新采集配置默认开启运行和内容两项。登记应用、输入联调 Key 或下载内容包，均不能单独证明数据已经送达。已发布的 1.3.2 示例仍需宿主接线。下述自动领取流程仅适用于新版示例源码和已接通的联调分区。
+只想试读时，直接用联调 Key 查询书单即可。要验证阅读数据，请先确认平台已为账号开通相应用途。SDK 1.3.3 随包示例已支持自动领取和续领联调采集凭据。沿用 1.3.2 示例或接入自己的 App 时，请按下文接入凭据回调。
 
 **开发联调**　先在 Developer「我的应用」登记实际 Bundle ID 或包名，用原有联调 Key 查询书单。示例中的「共享运行状态」和「共享阅读互动」可分别选择，均不影响试读。希望核对首次开书时，先选择用途，再准备内容包。更换账号会清空选择。
 

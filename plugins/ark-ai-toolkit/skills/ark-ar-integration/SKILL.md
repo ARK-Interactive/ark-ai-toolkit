@@ -90,6 +90,10 @@ python3 -I -B scripts/doctor.py --package "$PACKAGE" --platform "$PLATFORM" --co
 
 还没有自部署分发服务时，可用支持实书联调的 SDK 和配套 Player 试读已开放的书。示例配置只需 `{"mode":"trial"}`，启动后输入联调 Key。扫码另需匹配应用的 EasyAR 许可。
 
+用 `--inspect --json` 核对接入包。仅当 `example.book_source` 为 true 时使用统一书架示例。旧包按随包文档接入。若出现 `book_source_mismatch` 或 `player_mismatch`，将同一构建完整解压到空目录，用 `--audit --linked` 核对工程实际引用的 xcframework 或 AAR，再重新生成示例。
+
+选书后将 Book ID 和 `ARSDKBookSource` 传给示例的 `resolveBook`。联调用 `ARSDKTrial`。自部署时换用 iOS 的 `ARSDKDistribution` 或 Android 的 `ARSDKBookSource.distribution(config)`，配置自己的阅读网关、资源来源、读者凭据和书权，移除联调 Key。沿用同一套下载进度、更新和阅读代码。独立示例切换模式时请在新目录生成工程。
+
 若新构建提示 `unknown_example`，在诊断命令后加 `--archive "$ZIP" --sha256 "$SHA256"`。使用原始 ZIP 和「我的下载」提供的校验值。不要用本地计算值代替下载回执。工具只识别已核对的示例接口，仍无法识别时请核实工具版本。
 
 在 ARK Developer「开发联调」复制账号的联调 Key，仅在测试 App 本地注入。所有测试应用及双端共用，无需登记应用或设备配对。不要索取、记录、提交或打印 Key。SDK 1.1 起用 ARSDKTrial.listBooks 核对可测书单，prepareExample 只校验 ark-orbit 示例。SDK 1.1.1 不含实书联调入口。运行独立示例前检查随包说明与准备脚本，仅在两者均支持实书联调时用 `{"mode":"trial"}` 生成工程，启动后由开发者输入 Key。实书先查实际 SDK 的 bookClient 入口与匹配的 Player，按书单的 book 字段选书，使用同包运行库和实际镜头规格创建客户端，再交给 ARSDKReader。目标书未开放或版本不支持时明确指出，勿将 Key 当分发令牌。首次成功取得阅读凭据后开始计算 90 天。重置后同步更新全部测试应用。示例成功、实际图书下载、相机首帧、识别、互动与复开分别核对。上线前再登记应用，按平台申请正式授权。

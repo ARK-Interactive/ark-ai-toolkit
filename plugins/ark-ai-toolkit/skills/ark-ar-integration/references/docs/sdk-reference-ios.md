@@ -1,6 +1,6 @@
 ---
 title: iOS SDK API
-description: 1.3.3 Objective-C 方法签名、参数、回执、线程要求和异常行为。
+description: 1.4.0 Objective-C 方法签名、参数、回执、线程要求和异常行为。
 ---
 
 **制品** `ARDistributionSDK.xcframework` · **平台** iOS 16+ arm64 真机

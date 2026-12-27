@@ -3,7 +3,7 @@ title: 宿主代码示例
 description: 在现有 App 中接入AR内容包准备、AR 阅读请求、关闭和终态处理。
 ---
 
-适用 **1.4.0**。如果还没有可运行的 App，先从 [App 接入](https://ark-developers.ark-interact-8171.chatgpt.site/docs/app-integration/)构建随包的完整宿主。这里的代码演示如何给已有账号、书架和导航的 App 接线。
+适用 **1.5.0**。如果还没有可运行的 App，先从 [App 接入](https://ark-developers.ark-interact-8171.chatgpt.site/docs/app-integration/)构建随包的完整宿主。这里的代码演示如何给已有账号、书架和导航的 App 接线。
 
 已带 `ARSDKReader` 的 SDK 可以直接[从书架发起阅读](./sdk-reader.md)。下方 ReadingHooks 演示分步接入。保留一种方式即可，同一播放器不能同时绑定两个控制器。
 
@@ -25,7 +25,7 @@ description: 在现有 App 中接入AR内容包准备、AR 阅读请求、关闭
 
 - UIKit 宿主按实际 Scene 生命周期调用 `setHostForeground:`。Android 有独立 Player Activity 时，以宿主与 Player 的整体前台状态为准。Activity 间跳转不代表 App 已进入后台。
 - 控制器和示例的 UI 入口在主线程。Android 准备回执使用 Future，示例将结果切回主线程。
-- Apps 负责申请系统相机权限，`cameraAllowed` 应返回当下状态。EasyAR License 对应实际测试 App 标识。
+- Apps 负责申请系统相机权限，`cameraAllowed` 应返回当下状态。AR 识别配置须匹配实际测试 App 标识。
 
 每个示例实例只配合一册书和一个AR内容包客户端。换书时先等上一次准备结束、阅读关闭，再切换到对应实例。进度 UI、后台调度、权限提示及用户退出登录由宿主实现。完整工程源代码随各平台接入包提供。
 

@@ -4,19 +4,23 @@ title: 从已有书架打开一本 AR 书
 
 本页适用于同时含 `ARSDKReader` 和本说明的交付包。先按配套的接入指南装好 SDK、Player 和宿主驱动。每个播放器保留一个 Reader 和一个事件订阅。首次阅读会先下载并校验整本书，完成后再打开。已缓存的有效文件可复用。离线阅读还需宿主书权允许。
 
-通用 SDK 默认显示 `ARK TEST` 水印，开发无需授权文件。正式发布前按平台核对应用标识，将正式 `ark.license` 放入 iOS 主应用资源根目录或 Android 的 `src/main/assets/`。正式授权、EasyAR 许可、读者书权和数据上报分别管理。已交付的旧版按随包说明使用。
+通用 SDK 默认显示 `ARK TEST` 水印，开发无需授权文件。正式发布前按平台核对应用标识，将正式 `ark.license` 放入 iOS 主应用资源根目录或 Android 的 `src/main/assets/`。正式授权、AR 识别授权、读者书权和数据上报分别管理。已交付的旧版按随包说明使用。
 
 ## 开发联调
 
-还没部署分发服务，想在自己的 App 里试读？在 ARK Developer「开发联调」复制联调 Key。无需登记应用。同一账号的 iOS 和 Android 测试应用共用一个 Key。已接入自部署服务可跳过本节。
+还没部署分发服务，想在自己的 App 里试读？在 ARK Developer「联调 Key」复制 Key。无需登记应用。同一账号的 iOS 和 Android 测试应用共用一个 Key。已接入自部署服务可跳过本节。
 
-想先运行随包示例？若该包的接入说明支持实书联调，使用 `{"mode":"trial"}` 作为私有配置，启动后输入 Key。默认按设备选择镜头，也可在配置中指定 `captureProfile` 为 `tablet-mirror` 或 `phone-rear`。示例只展示镜头匹配的实书。已有 App 可直接按以下步骤接入。
+想先运行随包示例？若该包的接入说明支持实书联调，使用 `{"mode":"trial"}` 作为私有配置，启动后输入 Key。手机和平板均使用前摄镜架，按随书说明装好即可。已有 App 可直接按以下步骤接入。
 
-1. **查书单**。用 Key 创建并保留 `ARSDKTrial`。iOS 调用 `[[ARSDKTrial alloc] initWithTrialKey:key]` 和 `listBooks:`，Android 调用 `new ARSDKTrial(key)` 和 `listBooks()`。每项的 `book` 是图书 ID，`version` 是版本。按 ID 选书，别用书名或列表下标。
-2. **选书**。`ark-orbit` 只用 `prepareExample` 校验示例图案，不启动相机。本账号已发布的图书会自动出现。找不到时，请在「AR 内容包」核对版本，在「开发联调」核对账号状态。实书需要支持 `bookClient` 的配套 SDK 和 Player。先核对书单中的 `captureProfile` 与实际镜头规格。两者不符时，提示切换设备或镜架，联调期不会因此开始。
-3. **点阅读**。将 `ARSDKTrial` 作为 `ARSDKBookSource` 传给下方的 `resolveBook`，传入选中项的 `book` 和实际镜头规格。成功后在主线程把返回的客户端传给 `tap`，保存请求 ID。Reader 自动下载并打开。只下载可改用 `prepare`。宿主仍需处理相机权限和 EasyAR 许可。
+1. **查书单**。用 Key 创建并保留 `ARSDKTrial`。iOS 调用 `[[ARSDKTrial alloc] initWithTrialKey:key]` 和 `listBooks:`，Android 调用 `new ARSDKTrial(key)` 和 `listBooks()`。示例优先显示书名 `title`，同名时附上图书 ID，缺少书名时直接显示 ID。较长的 ID 只显示末 6 位，末 6 位重复时显示完整 ID。选书始终传完整的 `book` 原值。书单版本 `version` 仅用于核对，下载回执中的 `revision` 对应实际下载的内容。
+2. **选书**。`ark-orbit` 只用 `prepareExample` 校验示例图案，不启动相机。本账号已发布的图书会自动出现。找不到时，请在「AR 内容包」核对版本，在「联调 Key」核对账号状态。实书需要支持 `bookClient` 的配套 SDK 和 Player。
+3. **点阅读**。将 `ARSDKTrial` 作为 `ARSDKBookSource` 传给下方的 `resolveBook`，传入选中项的 `book`。成功后在主线程把返回的客户端传给 `tap`，保存请求 ID。Reader 自动下载并打开。只下载可改用 `prepare`。宿主仍需处理相机权限和 AR 识别授权。
 
-查书单不计时。首次成功取得阅读凭据后 90 天有效。联调每次开书都要联网，已校验的文件可复用。版本变化时，等旧请求结束，刷新书单再创建客户端。遇到 `accessDenied` 时核对账号、Key 和联调状态。Key 仅在开发构建中注入，勿提交或随正式 App 发布。重置后所有测试应用都要更新 Key 并重建实例。
+**找不到书时**，先看书单请求是否成功。请求失败先查网络和联调状态。成功但列表为空时，核对当前账号的已发布版本是否适配前摄镜架。
+
+**尚未开通书页识别时**，可先选择「仅下载」。要识别书页，请把实际应用标识（iOS 的 Bundle ID 或 Android 的 applicationId）交给 ARK 技术支持。收到配置后在本地更新，重新构建、签名并安装。不要把配置值发给编程助手。
+
+查书单不计时。首次成功取得阅读凭据后 90 天有效。「仅下载」也可能开始计时。联调每次开书都要联网，已校验的文件可复用。版本变化时，等旧请求结束，刷新书单再创建客户端。遇到 `accessDenied` 时核对账号、Key 和联调状态。Key 仅在开发构建中注入，勿提交或随正式 App 发布。重置后所有测试应用都要更新 Key 并重建实例。
 
 ## 从开发联调切换到自部署
 
@@ -24,18 +28,41 @@ title: 从已有书架打开一本 AR 书
 
 | 配置位置 | 开发联调 | 自部署 |
 |---|---|---|
-| iOS 的 `id<ARSDKBookSource>` | 传入已创建的 `ARSDKTrial` | 创建 `ARSDKDistribution`，参考 `SDKExampleHost.m` |
-| Android 的 `ARSDKBookSource` | 传入已创建的 `ARSDKTrial` | 用带镜头规格的 `BookPackageConfiguration` 调用 `ARSDKBookSource.distribution(config)`，参考 `ExampleSession.java` |
-| 连接与书权 | SDK 使用联调会话，开书需联网 | 提供阅读网关地址、对象下载源、partner、project、environment、channel 和实际镜头规格。由宿主按当前读者提供短期令牌和逐书授权，明确离线权限 |
+| 两端图书来源 | `ARSDKTrial`，在示例中输入联调 Key | `ARSDKSelfHosted`，使用已有 App 登录会话 |
+| 选书 | 读取联调书单 | 直接传入自有书架映射的 Book ID |
+| 授权 | 联调时联网 | SDK 按当前账号和书自动领票，本地复开另查离线书权 |
 
-缓存命名空间使用当前读者独有的稳定标识，避免包含手机号、令牌等敏感信息。`trial-` 加 64 位小写十六进制是联调保留值。正式环境使用独立命名空间，禁止复用测试缓存目录中的密钥或导入联调会话。不得将服务端分发密钥放入 App。
+### 首次打开自部署图书
+
+1. 请运维交给你检查通过的完整阅读地址 `readerURL`，例如 `https://api.example.com/ark/v1/sample/library/production`。保留 `/v1/` 后的三段路径，不加 `/books`。如果只收到网关前缀，请运维运行 `./ark check --url https://api.example.com/ark`，用实际网关前缀替换示例值。旧版可按 `./ark guide` 的 SDK 阅读地址替换域名和前缀。
+2. 在已有业务后端提供一个 HTTPS 接口。SDK 向 `ticketURL` 发送 POST，正文只有 `{"bookId":"图书ID"}`，使用当前 App 的 Bearer 登录令牌。后端从登录会话取得稳定的匿名读者 ID，核对书权后按分发服务手册向内网领票。渠道要和 App 一致。成功返回 HTTP 200 和原样的 `ticket`、`expiresIn`，响应禁止缓存。业务登录过期返回 401，无书权返回 403。服务端凭据配置异常由后端排查，勿转成用户登录失效。
+3. 业务 App 用下方 `selfHosted` 创建一个图书来源。登录回调按传入的匿名读者 ID 取本人的登录令牌，已退出或账号不符时返回空值。书权回调从本地读取当前授权，两者都在后台线程执行。将来源交给与联调相同的 `resolveBook`，成功后调用 `tap`。SDK 只在联网读取时领票。每本书使用自己的客户端，同一账号和书复用已创建的客户端。
+4. 首次下载前可点“仅下载”，无需申请相机权限。点“开始阅读”会检查相机权限、下载或复用内容并打开。实物识别须具备对应应用许可。切换测试与生产服务器时使用各自的地址、渠道和匹配的配置，书架上的调用保持一致。
+
+**只运行随包示例时**，使用自己的私有 JSON 代替旧版静态配置。示例只支持测试账号在线阅读。把下面的示例值换成已发布图书和同一账号的真实值。运行后输入业务系统签发的临时测试登录令牌，不带 Bearer 前缀。示例不保存该令牌，退出测试账号后可重新输入。正式 App 复用自己的登录态，读者无需输入任何令牌。
+
+```json
+{
+  "mode": "selfHosted",
+  "readerURL": "https://api.example.com/ark/v1/sample/library/production",
+  "ticketURL": "https://api.example.com/books/reading-session",
+  "objectOrigins": ["https://books.example.com"],
+  "readerId": "reader-a",
+  "bookId": "bk-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "channel": "stable"
+}
+```
+
+**遇到访问失败时**，阅读入口返回 401，SDK 会重新领票并重试一次。业务接口拒绝登录时才提示恢复登录。无权访问会停止读取，不能回退到本地缓存。若更新中途切换了发布版本，SDK 重新查一次版本。通行证最长有效 10 分钟，不会每 10 分钟要求用户登录。退款后业务后端停止签发新通行证，宿主应立即停止旧会话并更新书权。已签下载地址和有效离线授权独立生效。
+
+**换号或退出时**，先调用图书来源的 `invalidate`，撤销宿主书权，再按下文停止活动客户端。缓存命名空间使用后端领票时使用的同一匿名读者 ID。每位读者独立，避免包含手机号、令牌等敏感信息。不要将联调 Key、服务端调用凭据或安装信息填入登录框。已有的 iOS `ARSDKDistribution` 和 Android `ARSDKBookSource.distribution(config)` 保留给旧接入。旧 SDK 没有自动领票接口，升级时同步替换示例和 SDK。
 
 在主线程切换账号或环境。先调用示例中的 `cancelSelection` 停止接收旧选书结果，令旧书权回调拒绝访问，对活动客户端调用 `revokeAccess` 并等待终止回调。释放旧客户端和连接对象，Android 调用 `close()`。用新配置创建来源后再选书。已发出的异步选书请求可能稍后返回，下面用序号丢弃过期结果。切换不需要重新创建播放器。
 
 ## 从分步示例迁移
 
 1. 对照交付清单确认 SDK、Player、运行库和AR内容包来自匹配的构建。保留原工程供回退，在新目录运行同包示例。构建和制品完全相同，仅发布状态变化时无需重接。
-2. 使用联调 Key 时，直接使用 `bookClient` 返回的客户端。自部署时由宿主提供缓存命名空间、短期凭据和书权策略。示例里的 `standalone-test` 和静态令牌只供单账号测试。
+2. 使用 `bookClient` 返回的客户端。旧版示例的 `standalone-test` 和静态令牌只供单账号测试。新接入按上文使用自动领票。
 3. 等待旧操作结束，取消旧订阅。用原驱动、相机检查和回调创建 Reader，仅向它转发 Unity 事件和前后台状态。原 `prepareWithProgress`、`openBook`、取消或关闭分别替换为 `prepare`、`openPrepared`、`stop`。已有业务流程可直接用 `read`。底层控制器由 Reader 管理。
 4. 用返回的 `requestId` 过滤回调，再按 `action` 和 `terminal` 更新界面。换号先冻结旧账号访问、撤权并等待原操作结束。新账号重新创建客户端。拒绝相机后留在书架，允许后由用户重试。测试时依次验证退出、换号、旧回调、撤权和重新授权。
 
@@ -49,11 +76,13 @@ title: 从已有书架打开一本 AR 书
 | 取消下载或退出阅读 | `stop(requestId)` | 只影响该请求。`closeFailed` 时保留事件通道，使用原编号重试 |
 | 退出登录、换号或失去书权 | 停用旧的凭据与授权策略，再对原客户端调用 `revokeAccess(book)` | 等原请求的 `terminal=true` 再切换。没有活动请求时可直接切换 |
 
-每个账号、书籍和渠道使用各自的AR内容包客户端。自部署时由宿主提供令牌并决定是否允许离线。两端创建客户端时都要指定实际 `captureProfile`。安装镜架用 `tablet-mirror`，手机后摄用 `phone-rear`。运行库取同包的 `compatibility.json`。
+每个账号、书籍和渠道使用各自的AR内容包客户端。自部署时由宿主提供业务登录态并决定是否允许离线。下方示例已设置好前摄镜架，手机和平板使用同一份代码。运行库取同包的 `compatibility.json`。
 
 保留同一个 reader，按整个应用生命周期转发前后台。不要因切到播放器界面而报后台。准备期间进后台会取消，阅读期间会退出。回到前台后由用户重新点阅读。相机、麦克风、音频焦点和应用导航仍由宿主管理，参见[权限说明](./sdk-permissions.md)。
 
 ## iOS
+
+仅用联调或 SDK 缺少 `ARSDKSelfHosted` 时，省略下方 `selfHosted:cache:login:access:` 方法。自部署时请替换示例地址、渠道和下载源。
 
 创建 `ARSDKUnityDriver` 时让关闭按钮调用 `back`，将驱动的 `onEvent` 连接到 `receiveUnityEvent:`。宿主长期持有书架对象。回调引用宿主时使用弱引用，避免循环持有。
 
@@ -77,11 +106,20 @@ title: 从已有书架打开一本 AR 书
     }
     return self;
 }
+- (ARSDKSelfHosted *)selfHosted:(NSString *)readerID cache:(NSURL *)cache
+                          login:(NSString *(^)(NSString *))login access:(ARSDKBookAccess)access {
+    return [[ARSDKSelfHosted alloc]
+        initWithReaderURL:[NSURL URLWithString:@"https://api.example.com/ark/v1/sample/library/production"]
+        objectOrigins:@[[NSURL URLWithString:@"https://books.example.com"]]
+        channel:@"stable" captureProfile:@"tablet-mirror" readerID:readerID cacheDirectory:cache
+        ticketURL:[NSURL URLWithString:@"https://api.example.com/books/reading-session"]
+        loginToken:login access:access];
+}
 - (void)cancelSelection { ++_selection; }
-- (void)resolveBook:(NSString *)bookID source:(id<ARSDKBookSource>)source profile:(NSString *)profile
+- (void)resolveBook:(NSString *)bookID source:(id<ARSDKBookSource>)source
          completion:(void (^)(ARSDKBookClient *, NSError *))done {
     NSUInteger current = ++_selection;
-    [source bookClient:bookID runtime:_runtime captureProfile:profile completion:^(ARSDKBookClient *book, NSError *error) {
+    [source bookClient:bookID runtime:_runtime captureProfile:@"tablet-mirror" completion:^(ARSDKBookClient *book, NSError *error) {
         if (current == self.selection) done(book, error);
     }];
 }
@@ -89,6 +127,7 @@ title: 从已有书架打开一本 AR 书
 - (void)receiveUnityEvent:(NSDictionary *)event { [_reader receiveUnityEvent:event]; }
 - (NSString *)tap:(ARSDKBookClient *)book { return [_reader read:book]; }
 - (void)back {
+    [self cancelSelection];
     NSString *request = _reader.activeRequestID;
     if (request) [_reader stop:request];
 }
@@ -98,6 +137,8 @@ title: 从已有书架打开一本 AR 书
 
 ## Android
 
+仅用联调或 SDK 缺少 `ARSDKSelfHosted` 时，省略下方 `selfHosted` 方法和它用到的导入。自部署时请替换示例地址、渠道和下载源。
+
 宿主实现 `PlayerDriver`，示例驱动在 `ExampleSession.java`。使用与播放器同生命周期的对象。只有在请求已经终止且确实销毁播放器时才释放订阅。正常关书后继续保留它。
 
 ```java
@@ -105,6 +146,10 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import com.bookboo.packages.ARSDKBookSource;
+import com.bookboo.packages.ARSDKSelfHosted;
+import com.bookboo.packages.BookPackageConfiguration;
+import java.net.URI;
+import java.util.Collections;
 import com.bookboo.packages.ARSDKReader;
 import com.bookboo.packages.ARSDKReadingController;
 import com.bookboo.packages.BookPackageClient;
@@ -127,11 +172,17 @@ final class ShelfActions {
         subscription = UnityPackageEvents.subscribe(reader::receiveUnityEvent);
     }
     private long selection;
+    ARSDKSelfHosted selfHosted(String readerId, ARSDKSelfHosted.LoginToken login,
+                               BookPackageConfiguration.AccessPolicy access) {
+        return new ARSDKSelfHosted(URI.create("https://api.example.com/ark/v1/sample/library/production"),
+            Collections.singletonList(URI.create("https://books.example.com")), "stable", "tablet-mirror", readerId,
+            URI.create("https://api.example.com/books/reading-session"), login, access);
+    }
     void cancelSelection() { ++selection; }
-    void resolveBook(Context context, ARSDKBookSource source, String bookId, String profile,
+    void resolveBook(Context context, ARSDKBookSource source, String bookId,
                      BiConsumer<BookPackageClient, Throwable> done) {
         long current = ++selection;
-        source.bookClient(context.getApplicationContext(), bookId, runtime, profile)
+        source.bookClient(context.getApplicationContext(), bookId, runtime, "tablet-mirror")
               .whenComplete((client, error) -> main.post(() -> {
                   if (current == selection) done.accept(client, error);
                   else if (client != null) client.close();
@@ -140,6 +191,7 @@ final class ShelfActions {
     void foreground(boolean active) { reader.setHostForeground(active); }
     String tap(BookPackageClient book) { return reader.read(book); }
     void back() {
+        cancelSelection();
         String request = reader.activeRequestId();
         if (request != null) reader.stop(request);
     }
@@ -191,7 +243,7 @@ final class ShelfActions {
 | `cacheLimit` | `storage` | 是 | `reviewCacheLimit` | 核对书籍缓存预算和保留版本，调整后重试。 |
 | `io` | `storage` | 是 | `checkStorage` | 检查私有目录和读写条件后重试。 |
 | `invalidConfiguration` | `configuration` | 否 | `checkConfiguration` | 核对运行时、渠道、缓存与相机配置。 |
-| `captureMismatch` | `validation` | 否 | `matchCameraProfile` | 核对镜像夹或后摄规格及分发渠道。 |
+| `captureMismatch` | `validation` | 否 | `matchCameraProfile` | 核对所选图书、发布版本和渠道。 |
 | `incompatible` | `validation` | 否 | `matchRuntime` | 核对平台、书籍、运行时及资源版本。 |
 | `invalidCatalog` | `validation` | 否 | `checkRelease` | 核对分发元数据、来源和发布清单。 |
 | `integrity` | `validation` | 否 | `checkRelease` | 核对AR内容包完整性和可信来源，排查后重新准备。 |
@@ -202,8 +254,8 @@ final class ShelfActions {
 | `arkAccessMissing` | `player` | 否 | `checkArkAccess` | 检查最终 App 内是否包含 ark.license。 |
 | `arkAccessInvalid` | `player` | 否 | `checkArkAccess` | 使用 ARK 提供的文件原件，核对签名和同批 Player。 |
 | `arkAccessMismatch` | `player` | 否 | `checkArkAccess` | 核对平台、开发包运行库或正式应用标识。 |
-| `easyarLicenseRequired` | `player` | 否 | `checkLicense` | 配置当前 App 的引擎授权。 |
-| `easyarLicenseRejected` | `player` | 否 | `checkLicense` | 核对授权和 App 标识。 |
+| `easyarLicenseRequired` | `player` | 否 | `checkLicense` | 请将应用标识发给 ARK 技术支持，获取 AR 识别配置。 |
+| `easyarLicenseRejected` | `player` | 否 | `checkLicense` | 核对 AR 识别配置与最终应用标识，更新后重新构建。 |
 | `easyarDispatchFailed` | `player` | 是 | `checkPlayer` | 检查引擎消息通道后再打开。 |
 | `unityStartFailed` | `player` | 是 | `checkPlayer` | 检查播放器初始化和宿主窗口。 |
 | `unityStartTimeout` | `player` | 是 | `checkPlayer` | 检查播放器启动与授权回调。 |

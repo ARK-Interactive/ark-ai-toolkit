@@ -5,7 +5,7 @@ description: 阅读请求的状态顺序、终态、事件字段和AR内容包�
 
 使用 [ARSDKReader](./sdk-reader.md) 时，以 `requestId` 和 `action` 区分事件。`enrollmentWaiting` 是等待录入，`microphoneDenied` 和 `microphoneUnavailable` 分别表示没有权限和设备暂不可用。录入中的事件仍可能是非终态。
 
-适用 **1.4.0**。iOS 和 Android 的阅读控制器使用相同的事件字段，两端准备AR内容包的结果结构各自定义。
+适用 **1.5.0**。iOS 和 Android 的阅读控制器使用相同的事件字段，两端准备AR内容包的结果结构各自定义。
 
 <a id="reading-events"></a>
 
@@ -26,7 +26,7 @@ close    → closing   → closed (terminal: true)
 | --- | --- | --- |
 | `openRejected` | 这次调用未获得新请求 ID | 按 `reason` 处理本次点击，保留现有会话。 |
 | `acquiring` | 控制器正在获取可读AR内容包与租约 | 记录请求 ID，显示加载，把重复操作限制在同一个请求上。 |
-| `startingUnity` | 启动 Player 或验证 EasyAR | 等待就绪；启动和授权阶段有单独的 60 秒计时。 |
+| `startingUnity` | 启动 Player 或验证 AR 识别配置 | 等待就绪；启动和授权阶段有单独的 60 秒计时。 |
 | `loadingBook` | 开始向 Player 提交AR内容包，等待内容激活 | 等待 `contentReady`；发送成功后开始单独的加载计时。 |
 | `contentReady` | 内容由 Unity 激活 | 可显示阅读状态，另行观察真实识别和媒体。 |
 | `cameraFirstInput` / `firstFrame` | 分别是最早相机输入和阅读观察阶段的首帧 | 用于测量设备表现。 |

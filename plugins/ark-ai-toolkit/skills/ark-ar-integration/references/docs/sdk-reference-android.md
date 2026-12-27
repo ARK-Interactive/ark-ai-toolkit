@@ -1,9 +1,9 @@
 ---
 title: Android SDK API
-description: 1.4.0 Java 方法签名、Future、JSON 结构、线程与 Unity 适配。
+description: 1.5.0 Java 方法签名、Future、JSON 结构、线程与 Unity 适配。
 ---
 
-**制品** `ar-distribution-sdk-1.4.0.aar` · **包名** `com.bookboo.packages` · **平台** Android API 26+ arm64-v8a 真机
+**制品** `ar-distribution-sdk-1.5.0.aar` · **包名** `com.bookboo.packages` · **平台** Android API 26+ arm64-v8a 真机
 
 | 类型 | 用途 |
 | --- | --- |
@@ -13,7 +13,7 @@ description: 1.4.0 Java 方法签名、Future、JSON 结构、线程与 Unity �
 
 ## 从已有书架接入
 
-若包内附 `sdk/ark.license`，请将其放入Android 主应用的 `src/main/assets/`，只保留一份。开发有测试水印，正式应用请换成单独交付的授权，按同包 README 核对实际应用标识。EasyAR 许可与读者书权分别配置。旧包按随包说明接入。
+若包内附 `sdk/ark.license`，请将其放入Android 主应用的 `src/main/assets/`，只保留一份。开发有测试水印，正式应用请换成单独交付的授权，按同包 README 核对实际应用标识。AR 识别授权与读者书权分别配置。旧包按随包说明接入。
 
 先对照实际依赖。若同包示例提供 `AndroidBookPackages.deviceIssue(context, profile)`，请在整书准备前按实际镜头规格检查设备，发现不匹配就留在书架。预检不会申请权限，也无法解决低版本宿主的构建冲突。
 

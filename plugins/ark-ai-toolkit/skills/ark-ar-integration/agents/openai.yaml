@@ -1,4 +1,4 @@
 interface:
-  display_name: "ARK AR SDK 接入"
-  short_description: "核对开发者账号可用工具和正式接入条件，识别双端 AR SDK 接口并接入已有书架"
-  default_prompt: "用 $ark-ar-integration 只读核对当前 App 的书架和书权，按本地 AR SDK 实际接口列出接入点与验证步骤。"
+  display_name: "ARK 阅读接入"
+  short_description: "从已有书架开始，核对已购图书的 AR 试读、退出、换号与升级"
+  default_prompt: "用 $ark-ar-integration 找出我的 App 在哪里给已购图书加 AR 阅读。先说明首次下载、返回原书架和换号怎么处理，暂不修改。"

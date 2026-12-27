@@ -5,7 +5,7 @@ description: 从 NSError、Android JSON/Future 和阅读事件取错误码，判
 
 通过 ARSDKReader 接入时先查[统一错误与恢复](./sdk-reader.md#错误与恢复)。同一请求读取 `error.stage`、`error.code`、`error.retryable`、`error.recovery`，并等待 `terminal=true`。以下说明用于分步接口及旧版诊断。
 
-适用 **1.4.0**。报告故障时，按来源记录失败阶段和实际修订，保留任务 ID 或请求 ID。
+适用 **1.5.0**。报告故障时，按来源记录失败阶段和实际修订，保留任务 ID 或请求 ID。
 
 <a id="read-errors"></a>
 
@@ -56,7 +56,8 @@ description: 从 NSError、Android JSON/Future 和阅读事件取错误码，判
 | 原因 | 下一步 |
 | --- | --- |
 | `cameraOrForeground` | 检查相机权限和宿主前台状态，再由用户发起新的打开请求。 |
-| `easyarLicenseRequired` / `easyarLicenseRejected` | 给当前 App 标识配置 EasyAR License，重新构建样例。 [领取与配置](https://ark-developers.ark-interact-8171.chatgpt.site/docs/sdk-setup/#easyar-license) |
+| `easyarLicenseRequired` | 请将应用标识发给 ARK 技术支持，获取 [AR 识别配置](https://ark-developers.ark-interact-8171.chatgpt.site/docs/sdk-setup/)。 |
+| `easyarLicenseRejected` | 核对最终应用标识与 [AR 识别配置](https://ark-developers.ark-interact-8171.chatgpt.site/docs/sdk-setup/)，更新后重新构建并安装。 |
 | `unityStartFailed` / `unityStartTimeout` / `easyarDispatchFailed` | 核对 Unity 框架、Data、运行库与事件转接。确认本次请求已经终止，再重试。 |
 | `openDispatchFailed` / `loadFailed` / `loadTimeout` | 保留现有桥接，观察随后释放或回退结果。得到终态后才重新打开。 |
 | `unityCloseFailed` / `closeDispatchFailed` / `unityCloseTimeout` | 保留桥接。对仍活跃且已提交给 Unity 的请求，使用原请求 ID 重试关闭。超时后也等待最终回执。 |

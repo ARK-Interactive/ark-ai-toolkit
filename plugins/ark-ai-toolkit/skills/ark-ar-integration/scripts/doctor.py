@@ -23,11 +23,31 @@ class Example(NamedTuple):
     reader: bool = False
     book_trial: bool = False
     book_source: bool = False
+    auto_ticket: bool = False
+    engine_license: bool = False
 
 
 # Fingerprint the same fixed, public inputs on both sides of a delivery.
 # This is capability detection, not an authenticity or entitlement check.
+# Keep each 1.5.0 package paired with its own host, including the files
+# checked separately from example_key. Never accept a mix of reviewed builds.
+SOURCE_HOSTS = {
+    "ios": "e6810f8e4d26b092b88fabe1a9d446ebc0f13d8aaba130e6c8ed830d0843d865",
+    "android": "da64eb199575e14b98b1eae27a2d35d64ac3cef6022aef1952c6fb9b49b7f9f7",
+}  # 20261228.2
+SOURCE_HOSTS_150 = {
+    "ios": "1c12ea9ff0de289a699f0965115477637ccdb98072bda7a6e2daf526abc22c2c",
+    "android": "cb35964b2c4e59847aa0676556f0b19ff8582f5123cd0e8507413bb2e3814a3f",
+}  # 20261228.1
+TICKET_BUILDS = {
+    "f407d9ecd4b7e07c05f924498ab2ffeb15956098177104a0a243784d0a35120e": ("ios", SOURCE_HOSTS["ios"]),
+    "a8d1103b26de301faf04f21b8d6e74b0c5c213dcfdcef0d53bccb74e6d1adbe8": ("android", SOURCE_HOSTS["android"]),
+    "a145153a1d29a6212aca793ccea7bc9de3dece8453429b31b8a67946e20a922e": ("ios", SOURCE_HOSTS_150["ios"]),
+    "92ca9d361772082be3f5d54b803fb2f4e5ae186a506fa5b0d61c61821ca09c2c": ("android", SOURCE_HOSTS_150["android"]),
+}
 EXAMPLES = {
+    **{key: Example(platform, True, True, False, True, True, True, True, True)
+       for key, (platform, _) in TICKET_BUILDS.items()},
     # 1.4.0, shared reader calls across trial and self-hosted distribution.
     "531db30d33d9f87160207b29c45e54de35b4d90ca3959168ef5abc5a2a2b432e": Example("ios", True, True, False, True, True, True),
     "844737b23828dc2819c025008a50159a3d5a120dc0ba003208bdaf959b53d64b": Example("android", True, True, False, True, True, True),
@@ -83,7 +103,8 @@ FIELDS = {
     "endpoint": str, "objectOrigins": list, "captureProfile": str, "allowOffline": bool,
     "grantExpiresAt": int, "readToken": str, "easyARLicense": str,
 }
-LIMITS = "仅核对指定的本地文件。未校验完整交付包、联网、书权、许可匹配、编译或扫码。"
+SCAN_HELP = "只测下载可跳过。要识别书页，请将应用标识发给 ARK 技术支持，收到 AR 识别配置后更新原私有配置，重新构建、签名并安装。"
+LIMITS = "仅核对指定的本地文件。未校验完整交付包、联网、书权、许可匹配、编译或 AR 识别。"
 
 
 def unique_object(pairs):
@@ -192,7 +213,19 @@ TRIAL_EXTRAS = {
 
 # Reviewed unified hosts. A fingerprint never substitutes for an independent
 # download receipt and the corresponding native interface and reader guide.
-SOURCE_HOSTS = {
+SOURCE_HOSTS_X161 = {
+    "ios": "2e45fba5d6608e5566f9766c6d53f59d7c5425cea71677177ea0a9f722418361",
+    "android": "c5e3277019cb51c338f2b994ae14d2e5bcd5cb66b112d0f4a059b226b51f0c73",
+}
+SOURCE_HOSTS_X07 = {
+    "ios": "07eac2218987ed5d1349f372b59d4ed27dc901111ef1da913b2226c1e98d5345",
+    "android": "cf7d78c45e886e10b598da61f254fe14c9155b1449a6fae27d8233d22deac048",
+}
+SOURCE_HOSTS_X06 = {
+    "ios": "1f090e58f03395989c20081c59e6ea6197b2f88ed124ecab3021c355e12e2dc8",
+    "android": "263ae6c28a7c55484a138b1c36ba1d02d048f42edd6e3f6077aa03ec55af7663",
+}
+SOURCE_HOSTS_140 = {
     "ios": "058d45d58440882bbcdc7b7d795bfa47f02c4ee859681a681b90acc176b1b51a",
     "android": "e1408d5329a91d7046e63aef91bd0b420494cbf3649eaccb44bf879de167b73c",
 }
@@ -218,18 +251,23 @@ def member(archive, name):
     return archive.read(info)
 
 
-def source_matches(package, platform, version):
+def source_matches(package, platform, version, auto_ticket):
     def read(path):
         return read_file(package_path(package, path), file_limit(path))
 
     guide = read("sdk/ar-sdk/READER.md")
     if not all(token in guide for token in (b"ARSDKBookSource", b"resolveBook", b"bookClient")):
         return False
+    if auto_ticket and b"ARSDKSelfHosted" not in guide:
+        return False
     marker = ("ARK-SDK/" + platform + "/" + version).encode()
     if platform == "ios":
         base = "sdk/artifacts/ios/ARDistributionSDK.xcframework/ios-arm64/"
         header = read(base + "Headers/ARSDKReader.h")
         binary = read(base + "libARDistributionSDK.a")
+        if auto_ticket and (b"ARSDKSelfHosted : NSObject <ARSDKBookSource>" not in header
+                            or b"_OBJC_CLASS_$_ARSDKSelfHosted" not in binary):
+            return False
         return (all(name in header for name in (b"@protocol ARSDKBookSource", b"ARSDKTrial : NSObject <ARSDKBookSource>",
                                                 b"ARSDKDistribution : NSObject <ARSDKBookSource>"))
                 and all(name in binary for name in (marker + b"\0", b"_OBJC_CLASS_$_ARSDKDistribution",
@@ -239,6 +277,8 @@ def source_matches(package, platform, version):
     with zipfile.ZipFile(io.BytesIO(read(path))) as aar:
         with zipfile.ZipFile(io.BytesIO(member(aar, "classes.jar"))) as jar:
             prefix = "com/bookboo/packages/"
+            if auto_ticket and b"bookClient" not in member(jar, prefix + "ARSDKSelfHosted.class"):
+                return False
             api = member(jar, prefix + "ARSDKBookSource.class")
             trial = member(jar, prefix + "ARSDKTrial.class")
             identity = member(jar, prefix + "ArkBuild.class")
@@ -248,10 +288,51 @@ def source_matches(package, platform, version):
                     and b"com/bookboo/packages/ARSDKBookSource" in trial and b"bookClient" in trial)
 
 
+def checksum_table(path):
+    entries = {}
+    for line in read_file(path).decode().splitlines():
+        digest, sep, relative = line.partition("  ")
+        if not sep or relative in entries or not re.fullmatch("[a-f0-9]{64}", digest):
+            raise ValueError
+        entries[relative] = digest
+    return entries
+
+
+def reader_example(package, platform, version, meta):
+    """Local capability check only. Archive provenance still requires an external pin."""
+    contract = meta["exampleContract"]
+    if (not isinstance(contract, dict) or set(contract) != {"kind", "inputsSha256"}
+            or contract["kind"] != "reader-auto-ticket-v1" or meta.get("developmentMode") != "watermark"
+            or "-shared-protected-v1-" not in meta["runtime"] or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)):
+        raise ValueError
+    checks = checksum_table(package_path(package, "SHA256SUMS"))
+    rows = sorted(f"{value}  {name}" for name, value in checks.items()
+                  if name != "sdk/compatibility.json" and (name.startswith("sdk/") or name == "player/handoff.json"))
+    if hashlib.sha256("\n".join(rows).encode()).hexdigest() != contract["inputsSha256"]:
+        raise ValueError
+    # Open only fixed public paths, even when the manifest contains other entries.
+    paths = profile_files(platform, True, version) + ["sdk/ark-keys.json"]
+    paths.extend("sdk/ar-sdk/" + name for name in TRIAL_EXTRAS[platform])
+    for path in paths:
+        content = read_file(package_path(package, path), file_limit(path))
+        if hashlib.sha256(content).hexdigest() != checks.get(path):
+            raise ValueError
+    setup = read_file(package_path(package, "sdk/ar-sdk/example_setup.py"))
+    host = read_file(package_path(package, "sdk/ar-sdk/" + SAMPLE_FILES[platform][1]))
+    if (not all(field in setup for field in (b"engineLicense", b"selfHosted", b"ticketURL"))
+            or not all(field in host for field in (b"listBooks", b"bookClient", b"ARSDKSelfHosted",
+                                                   b"ticketURL", b"engineLicense"))
+            or not source_matches(package, platform, version, True)):
+        raise ValueError
+    return Example(platform, True, True, False, True, True, True, True, True)
+
+
 def sample_profile(folder, platform):
-    profile = EXAMPLES.get(example_key(folder, platform))
+    key = example_key(folder, platform)
+    profile = EXAMPLES.get(key)
     if profile and profile.book_source:
-        return profile if host_digest(folder, platform) == SOURCE_HOSTS[platform] else None
+        expected = TICKET_BUILDS[key][1] if profile.auto_ticket else SOURCE_HOSTS_140[platform]
+        return profile if profile.platform == platform and host_digest(folder, platform) == expected else None
     if profile and profile.book_trial and not trial_host(folder, platform):
         return None
     return profile
@@ -292,12 +373,12 @@ def trial_settings(package, profile, meta, source, staged, goal, issue):
     if (source.get("mode") != "trial" or set(source) - fields
             or source.get("captureProfile", "auto") not in ("auto", "tablet-mirror", "phone-rear")
             or not isinstance(source.get("easyARLicense", ""), str)):
-        issue("trial_config", "config", "联调模式只接受 mode、captureProfile 和 easyARLicense。")
+        issue("trial_config", "config", "联调模式只接受 mode、captureProfile 和同包模板中的 AR 识别配置。")
         return
     expected = dict(mode="trial", runtime=runtime, captureProfile=source.get("captureProfile", "auto"),
                     easyARLicense=source.get("easyARLicense", ""))
     if goal == "scan" and not expected["easyARLicense"].strip():
-        issue("license_required", "config", "扫码前补齐 EasyAR 许可。", "easyARLicense")
+        issue("license_required", "config", SCAN_HELP, "easyARLicense")
     if staged is not None and staged != expected:
         issue("stale_fields", "generated", "请核对模式和配套 Player，从干净副本重新生成工程。")
 
@@ -341,6 +422,37 @@ def valid_address(value, origin=False):
         return False
 
 
+def hosted_settings(package, profile, meta, source, staged, goal, issue):
+    runtime = meta.get("runtime")
+    license_path = package / "sdk/ark.license"
+    if (not profile or not profile.auto_ticket or meta.get("developmentMode") != "watermark"
+            or not isinstance(runtime, str) or "-shared-protected-v1-" not in runtime
+            or license_path.exists() or license_path.is_symlink()):
+        issue("hosted_unsupported", "package", "此包无法运行自动领票示例。请核对开发版 SDK、Player 和示例是否同一构建，升级后在新目录重建。")
+        return
+    values = dict(channel="stable", captureProfile="auto", easyARLicense="")
+    values.update(source)
+    required = {"mode", "readerURL", "ticketURL", "readerId", "bookId", "objectOrigins",
+                "channel", "captureProfile", "easyARLicense"}
+    slug = r"[a-z0-9][a-z0-9_-]{0,62}"
+    if (set(values) != required or values["mode"] != "selfHosted"
+            or not all(isinstance(v, str) for k, v in values.items() if k != "objectOrigins")
+            or not valid_address(values["readerURL"]) or not valid_address(values["ticketURL"])
+            or not re.fullmatch(r"(?:/[A-Za-z0-9_-]+)*/v1" + ("/" + slug)*3 + "/?", urlsplit(values["readerURL"]).path)
+            or not isinstance(values["objectOrigins"], list) or not values["objectOrigins"]
+            or not all(valid_address(o, True) for o in values["objectOrigins"])
+            or not re.fullmatch(slug, values["bookId"]) or not re.fullmatch(slug, values["channel"])
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", values["readerId"])
+            or re.fullmatch(r"trial-[a-f0-9]{64}", values["readerId"])
+            or values["captureProfile"] not in ("auto", "tablet-mirror", "phone-rear")):
+        issue("hosted_config", "config", "按同包 READER.md 核对读者和图书。readerURL 使用运维提供的完整阅读地址，保留 /v1/ 后的三段路径，不加 /books。ticketURL 由业务后端提供。测试登录令牌仅在运行时输入。")
+        return
+    if goal == "scan" and not values["easyARLicense"].strip():
+        issue("license_required", "config", SCAN_HELP, "easyARLicense")
+    if staged is not None and staged != dict(values, runtime=runtime):
+        issue("stale_fields", "generated", "请按当前自部署配置重新生成示例，勿写入登录令牌。")
+
+
 def check_settings(values, origin, platform, runtime, profile, goal, now, issue):
     staged = origin == "generated"
     defaults = {} if staged else DEFAULTS
@@ -382,9 +494,9 @@ def check_settings(values, origin, platform, runtime, profile, goal, now, issue)
             issue("invalid_token_format", origin, "只填读者令牌，检查空格和 Bearer 前缀。", key)
         elif key == "easyARLicense" and not value.strip():
             if goal == "scan":
-                issue("license_required", origin, "扫码前补齐与实际 App 标识匹配的 EasyAR 许可。", key)
+                issue("license_required", origin, SCAN_HELP, key)
             elif profile and profile.license_before_download:
-                issue("license_before_download", origin, "这份 Android 示例在下载前就要求有效许可。", key)
+                issue("license_before_download", origin, "这份 Android 示例在下载前就要求有效的 AR 识别授权。", key)
     if invalid:
         issue("invalid_fields", origin, "按接入包模板核对缺失字段、类型和格式。", *invalid)
 
@@ -392,7 +504,11 @@ def check_settings(values, origin, platform, runtime, profile, goal, now, issue)
 def diagnose(package, platform, config, generated, goal, now, archive=None, pin=None):
     issues = []
 
+    profile = None
+
     def issue(code, source, action, *fields):
+        if profile and profile.engine_license:
+            fields = tuple("engineLicense" if key == "easyARLicense" else key for key in fields)
         # Only constants and known field names are safe to return, including on parse errors.
         issues.append({"code": code, "source": source, "fields": list(fields), "action": action})
 
@@ -436,10 +552,20 @@ def diagnose(package, platform, config, generated, goal, now, archive=None, pin=
     if (not version or version != meta.get("sdkVersion")
             or type(meta.get("schema")) is not int or meta["schema"] != 1):
         issue("sdk_mismatch", "compatibility", "核对 SDK 版本文件和兼容清单。")
-    try:
-        profile = sample_profile(folder, platform)
-    except (OSError, ValueError):
-        profile = None
+    if "exampleContract" in meta:
+        if issues:
+            return issues, None
+        try:
+            profile = reader_example(package, platform, version, meta)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
+            issue("book_source_mismatch", "package", "示例能力未知或文件不匹配。请使用同一份原始 ZIP 重新解压，并核对工具版本。")
+            return issues, None
+    else:
+        # Pre-contract SDKs retain exact reviewed fingerprints and the original pinned fallback.
+        try:
+            profile = sample_profile(folder, platform)
+        except (OSError, ValueError):
+            profile = None
     if archive is not None:
         try:
             pinned_profile(package, platform, archive, pin, version or "", profile)
@@ -453,16 +579,20 @@ def diagnose(package, platform, config, generated, goal, now, archive=None, pin=
     if archive is not None and not profile and not issues and meta.get("developmentMode") == "watermark" and (
             isinstance(meta.get("runtime"), str) and "-shared-protected-v1-" in meta["runtime"]):
         try:
-            if host_digest(folder, platform) == SOURCE_HOSTS[platform]:
-                if not source_matches(package, platform, version):
+            host = host_digest(folder, platform)
+            engine_license = host in (SOURCE_HOSTS[platform], SOURCE_HOSTS_150[platform],
+                                      SOURCE_HOSTS_X161[platform], SOURCE_HOSTS_X07[platform])
+            auto_ticket = engine_license or host == SOURCE_HOSTS_X06[platform]
+            if auto_ticket or host == SOURCE_HOSTS_140[platform]:
+                if not source_matches(package, platform, version, auto_ticket):
                     raise ValueError
-                profile = Example(platform, True, True, False, True, True, True)
+                profile = Example(platform, True, True, False, True, True, True, auto_ticket, engine_license)
         except (OSError, KeyError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
             issue("book_source_mismatch", "package", "示例、阅读指南与原生库不匹配。请将同一构建的完整接入包解压到新目录，重新生成示例并核对实际链接的库。")
             return issues, None
     if not profile or profile.platform != platform:
         profile = None
-        issue("unknown_example", "package", "无法匹配配套的示例、原生库和说明。核对交付回执及同包接口，保留本地改动。")
+        issue("unknown_example", "package", "无法识别示例。保留本地改动，用 --archive 和 --sha256 指定原始 ZIP 和下载页校验值再检查。仍无法识别时核对工具版本与同包说明。")
     if config is None:
         return issues, profile
 
@@ -471,6 +601,25 @@ def diagnose(package, platform, config, generated, goal, now, archive=None, pin=
         if values and ("trialKey" in values or re.search(r"ark_dev_[A-Za-z0-9_-]{43}", json.dumps(values))):
             issue("trial_key_in_file", name, "删除配置中的联调 Key，仅在示例运行时输入。")
             return issues, profile
+        # Normalize to the historical comparison schema only for reviewed hosts.
+        if values is None:
+            continue
+        if "engineLicense" in values:
+            if not profile or not profile.engine_license:
+                issue("scan_field_unsupported", name, "这份接入包未确认支持新版 AR 识别配置字段。请沿用同包模板。")
+                return issues, profile
+            setting = values.pop("engineLicense")
+            if not isinstance(setting, str) or values.setdefault("easyARLicense", setting) != setting:
+                issue("scan_config", name, "请只保留一个字符串类型的 AR 识别配置。", "engineLicense")
+                return issues, profile
+        if name == "config" and profile and profile.engine_license:
+            values.setdefault("easyARLicense", "")
+    if source.get("mode") == "selfHosted":
+        hosted_settings(package, profile, meta, source, staged, goal, issue)
+        return issues, profile
+    if staged is not None and staged.get("mode") == "selfHosted":
+        issue("stale_fields", "generated", "工程仍使用自动领票模式。请按当前配置重新生成示例。", "mode")
+        return issues, profile
     if "mode" not in source and staged is not None and staged.get("mode") == "trial":
         issue("stale_fields", "generated", "工程仍使用联调模式。请在新目录用自部署配置重新生成示例。", "mode")
         return issues, profile
@@ -594,6 +743,22 @@ def stream_digest(stream):
     return result.hexdigest()
 
 
+def ticket_support(profile):
+    """This describes the reviewed sample, not a customer's linked binary."""
+    if not profile or not profile.book_source:
+        return "unknown"
+    return "supported" if profile.auto_ticket else "unsupported"
+
+
+def generated_android(root):
+    if root.is_symlink():
+        return False
+    try:
+        return package_path(root, "player/android-export/unityLibrary/src/main/assets/SDKExampleConfig.json").is_file()
+    except (OSError, ValueError):
+        return False
+
+
 def inventory(root):
     """Check a clean extraction. Never execute package contents or follow links."""
     if root.is_symlink() or not root.is_dir():
@@ -607,19 +772,10 @@ def inventory(root):
             if len(files) > 20000:
                 raise ValueError
 
-    def manifest(name):
-        entries = {}
-        for line in read_file(files[name]).decode().splitlines():
-            digest, sep, relative = line.partition("  ")
-            if not sep or relative in entries or not re.fullmatch("[a-f0-9]{64}", digest):
-                raise ValueError
-            entries[relative] = digest
-        return entries
-
-    outer = manifest("SHA256SUMS")
+    outer = checksum_table(files["SHA256SUMS"])
     if not outer or set(outer) != set(files) - {"SHA256SUMS"}:
         raise ValueError
-    inner = manifest("player/SHA256SUMS")
+    inner = checksum_table(files["player/SHA256SUMS"])
     if not inner or inner != {key[7:]: val for key, val in outer.items()
                               if key.startswith("player/") and key != "player/SHA256SUMS"}:
         raise ValueError
@@ -658,6 +814,13 @@ def host_floor(path, platform, metadata):
         required = str(metadata[platform]["minApi"])
     lines = [line.split("//")[0].strip() for line in text.splitlines()]
     matches = [re.fullmatch(key + literal, line) for line in lines if re.match(key + r"\b", line)]
+    if platform == "android":
+        # A single literal is evidence only for that declaration. Never evaluate Gradle.
+        code = "\n".join(lines)
+        if (len(re.findall(r"\b" + key + r"\b", code)) != 1 or
+                re.search(r"\b(productFlavors|flavorDimensions|buildTypes|androidComponents|"
+                          r"applicationVariants|apply\s*(?:\(\s*)?from|minSdkPreview)\b", code)):
+            return "unresolved"
     if not matches or not all(matches):
         return "unresolved"
 
@@ -706,10 +869,14 @@ def review(args):
                 metadata = read_json(package_path(root, "sdk/compatibility.json"))
                 return manifest, profile, metadata
             except (KeyError, ValueError, OSError, RecursionError):
+                if platform == "android" and generated_android(root):
+                    issue("generated_tree", origin, "检测到生成配置，无法验证原始目录。保留定制和私有配置，把原 ZIP 解到新目录重新 --audit。用 --linked 核对实际 AAR，另用 --config 和 --generated 比对配置。")
+                    return None
                 issue("inventory_invalid", origin, "核对原始 ZIP 回执，换用未生成示例的干净解包目录再测两层清单。")
                 return None
         current = inspect(args.package, "package")
         checks["package"] = "verified" if current else "unverified"
+        checks["sample_auto_ticket"] = ticket_support(current[1] if current else None)
         if current:
             manifest, profile, meta = current
             checks["interface"] = "reader" if profile.reader else "controller"
@@ -722,7 +889,7 @@ def review(args):
                     result = "unresolved"
                 checks["host"] = result
                 if result != "compatible":
-                    issue("host_" + result, "host", "对照兼容清单核对实际应用 target 或构建变体的最低系统版本。")
+                    issue("host_" + result, "host", "这里只检查静态声明。请对照兼容清单核对实际 target 或构建变体的最低系统版本，间接配置需检查构建系统解析结果。")
             if args.linked:
                 try:
                     same = linked_matches(args.package, args.linked, platform, profile)
@@ -825,19 +992,28 @@ def main():
     scope = "inspect" if args.inspect else ("compare" if args.generated else "preflight")
     if args.json:
         print(json.dumps({"schema": 1, "scope": scope, "platform": args.platform, "goal": args.goal,
+                          "capabilities": {"sample_auto_ticket": ticket_support(profile if not issues else None)},
                           "example": {k: v for k, v in profile._asdict().items()
-                                      if k not in ("book_trial", "book_source") or v} if profile else None, "limits": LIMITS, "issues": issues}))
+                                      if k not in ("book_trial", "book_source", "auto_ticket", "engine_license") or v} if profile else None, "limits": LIMITS, "issues": issues}))
     else:
         print({"inspect": "接入包核对", "compare": "配置比对", "preflight": "准备前核对"}[scope], "·", LIMITS)
+        if not profile:
+            print("自部署", "未确认示例能力。请核对原始 ZIP 和同包说明，勿按版本猜测。")
         if profile:
             if profile.book_source:
-                print("统一接入", "联调使用 ARSDKTrial，自部署使用宿主授权。均通过 ARSDKBookSource 获取客户端，再交给 Reader。")
+                print("统一接入", "联调用 ARSDKTrial，选书后通过 ARSDKBookSource 获取客户端。")
+            if issues or not profile.book_source:
+                print("自部署", "无法确认示例能否自动领票。请先核对原始 ZIP、同包说明与实际链接库。")
+            elif profile.auto_ticket:
+                print("自部署", '配置 mode 为 selfHosted，运行示例后输入测试账号的临时登录令牌，SDK 按书自动领票。')
+            elif profile.book_source:
+                print("自部署", "此示例不支持自动领票。沿用同包说明，或升级 SDK、Player 和示例后在新目录重建。")
             if profile.book_trial:
-                print("实书联调", '配置 {"mode":"trial"}，运行示例后输入联调 Key。')
+                print("实书联调", '配置 {"mode":"trial"}，运行示例后输入联调 Key 查询书单，无需部署分发服务。')
             print("书架接入", "可使用 ARSDKReader 或保留分步接口" if profile.reader else "使用 ARSDKReadingController 分步接口")
             print("示例能力", "可原位更新" if profile.update_config else "需重新准备",
                   "·", "支持本地到期" if profile.local_expiry else "不支持本地到期",
-                  "·", "下载前需要许可" if profile.license_before_download else "仅准备AR内容包可留空许可")
+                  "·", "下载前需要 AR 识别授权" if profile.license_before_download else "仅下载可跳过 AR 识别配置")
         for item in issues:
             print(item["code"], item["source"], ", ".join(item["fields"]), item["action"])
         if not issues:

@@ -1,6 +1,6 @@
 ---
 title: iOS SDK API
-description: 1.4.0 Objective-C 方法签名、参数、回执、线程要求和异常行为。
+description: 1.5.0 Objective-C 方法签名、参数、回执、线程要求和异常行为。
 ---
 
 **制品** `ARDistributionSDK.xcframework` · **平台** iOS 16+ arm64 真机
@@ -15,7 +15,7 @@ description: 1.4.0 Objective-C 方法签名、参数、回执、线程要求和�
 
 ## 从已有书架接入
 
-若包内附 `sdk/ark.license`，请将其放入iOS 主应用的 Copy Bundle Resources，只保留一份。开发有测试水印，正式应用请换成单独交付的授权，按同包 README 核对实际应用标识。EasyAR 许可与读者书权分别配置。旧包按随包说明接入。
+若包内附 `sdk/ark.license`，请将其放入iOS 主应用的 Copy Bundle Resources，只保留一份。开发有测试水印，正式应用请换成单独交付的授权，按同包 README 核对实际应用标识。AR 识别授权与读者书权分别配置。旧包按随包说明接入。
 
 先对照实际依赖。若同包示例提供 `[ARSDKUnityDriver deviceIssueForCaptureProfile:profile]`，请在整书准备前按实际镜头规格检查设备，发现不匹配就留在书架。预检不会申请权限，也无法解决低版本宿主的构建冲突。
 

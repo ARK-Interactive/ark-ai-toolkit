@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "product": "plugin",
-  "version": "1.2.0",
-  "publishedAt": 1798192938000,
-  "summary": "支持 SDK 1.4.0 的原生联调入口与离线接入检查。",
+  "version": "1.3.0",
+  "publishedAt": 1798395568000,
+  "summary": "支持 SDK 1.5.0 的原生联调入口与离线接入检查。",
   "file": {
-    "name": "ark-toolkit-1.2.0.zip",
-    "bytes": 139519,
-    "sha256": "dbc8308097014991512395f3bc34b4a3643c8e57d35658c6852bec50a39258d6"
+    "name": "ark-toolkit-1.3.0.zip",
+    "bytes": 164161,
+    "sha256": "0a63489d4e9f956b5a6e8924f3eddaa60b393e09b95478a9d29a88e41c56c89e"
   },
   "skill": {
-    "name": "ark-ar-integration-fb25667be33b.zip",
-    "bytes": 136532,
-    "sha256": "fb25667be33b9c51a75ca4cd59f141e34e6a77471f1643cb8485f6c4c77f5a6f"
+    "name": "ark-ar-integration-2b39788bcc08.zip",
+    "bytes": 160583,
+    "sha256": "2b39788bcc08fcc945a636f991b45f819baf8634eca9f0070c0b990cfce54d2c"
   }
 }
